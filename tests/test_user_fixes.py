@@ -131,6 +131,10 @@ class TestUserReportedFixes(unittest.TestCase):
         w_out, h_out = resize.get_video_dimensions(rot_out)
         self.assertEqual((w_out, h_out), (240, 136))
 
+    @unittest.skipUnless(
+        bool((sys.platform == "darwin" and shutil.which("sips")) or shutil.which("magick") or shutil.which("convert")),
+        "ImageMagick or sips required",
+    )
     def test_appledouble_ignored_across_discovery_and_batch(self):
         src_dir = self.dir_path / "mixed"
         src_dir.mkdir()
@@ -305,6 +309,10 @@ class TestUserReportedFixes(unittest.TestCase):
         self.assertIn("Quit", post_text)
         self.assertNotIn("Move converted files", post_text)
 
+    @unittest.skipUnless(
+        bool((sys.platform == "darwin" and shutil.which("sips")) or shutil.which("magick") or shutil.which("convert")),
+        "ImageMagick or sips required",
+    )
     def test_destination_before_operation_for_all_options(self):
         # 1. Convert -> custom destination
         png_file = _make_sample_png(self.dir_path / "sample.png")
