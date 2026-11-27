@@ -477,7 +477,7 @@ class TestCLIFlow(unittest.TestCase):
              patch("customs.console.get_char", return_value="1"), \
              patch("modules.resize.prompt_move_files"):
             char_inputs = ["1", "5"]
-            text_inputs = ["50"]
+            text_inputs = ["50", ""]
             resize.resize_media([str(img_file)], self.conv, test_console,
                                 get_char=lambda p: char_inputs.pop(0),
                                 get_input=lambda p: text_inputs.pop(0))
@@ -505,7 +505,7 @@ class TestCLIFlow(unittest.TestCase):
         # Responses:
         # method: '3' (By Dimensions) -> only 1 char input! Aspect ratio is auto-skipped.
         char_inputs = ["3"]
-        text_inputs = ["800x600"]
+        text_inputs = ["800x600", ""]
 
         with patch.object(resize, "get_image_dimensions", return_value=(1920, 1080)), \
              patch.object(resize, "resize_single_file", return_value=("photo2.png", True, "", 0.1)) as mock_resize, \
@@ -562,7 +562,7 @@ class TestCLIFlow(unittest.TestCase):
         # Step 2: select '2' (4:3)
         # Step 3: hit '1' (Strip metadata: Yes)
         char_inputs = ["1", "b", "4", "1", "b", "2", "1"]
-        text_inputs = ["50"]
+        text_inputs = ["50", ""]
 
         with patch.object(resize, "get_image_dimensions", return_value=(1920, 1080)), \
              patch.object(resize, "resize_single_file", return_value=("back_test.png", True, "", 0.1)) as mock_resize, \

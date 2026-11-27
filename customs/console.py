@@ -1,6 +1,7 @@
 import sys
 import os
 import shlex
+from pathlib import Path
 
 try:
     import tty
@@ -278,4 +279,35 @@ def prompt_paths(action: str, allow_folders: bool = True):
     paths = clean_paths(get_input("Path: "))
     flush_stdin()
     return paths
+
+
+def prompt_destination(console_obj=None, get_input_func=None, flush_stdin_func=None, clean_paths_func=None):
+    """Prompt for an optional destination folder path; blank input defaults to the same folder."""
+    con = console_obj or console
+    gi = get_input_func or get_input
+    fs = flush_stdin_func or flush_stdin
+    cp = clean_paths_func or clean_paths
+
+    while True:
+        con.print("\n[bold yellow]Enter destination folder path:[/bold yellow]")
+        con.print("[dim](Leave blank for same folder; you can paste or drag and drop here)[/dim]")
+        fs()
+        raw = gi("Destination: ")
+        fs()
+        if not raw or not raw.strip():
+            return None
+
+        dest_paths = cp(raw)
+        if not dest_paths:
+            return None
+
+        dest_path = Path(os.path.expanduser(dest_paths[0]))
+        if dest_path.exists() and not dest_path.is_dir():
+            con.print(f"[bold red]Error: '{dest_path}' is a file, not a folder. Please enter a folder path.[/bold red]")
+            continue
+        invalid_ancestor = next((p for p in dest_path.parents if p.exists() and not p.is_dir()), None)
+        if invalid_ancestor is not None:
+            con.print(f"[bold red]Error: '{invalid_ancestor}' is a file, cannot create destination folder under it.[/bold red]")
+            continue
+        return str(dest_path)
 

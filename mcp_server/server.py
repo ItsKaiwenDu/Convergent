@@ -407,7 +407,11 @@ def convert(
         is_dir_input = False
     else:
         source_fmts = [norm_source_fmt] if norm_source_fmt is not None else sorted(list(conv.formats.keys()))
-        original_inputs = {f.resolve() for f in path_obj.iterdir() if f.is_file()}
+        original_inputs = {
+            f.resolve()
+            for f in path_obj.iterdir()
+            if f.is_file() and not f.name.startswith("._") and f.name != ".DS_Store"
+        }
         is_dir_input = True
 
     ocr_explicit_false = (ocr is False)
@@ -873,7 +877,12 @@ def pdf_to_images(
         p = Path(item)
         if p.is_dir():
             for img in sorted(p.iterdir(), key=natural_sort_key):
-                if img.is_file() and img.suffix.lower().lstrip(".") in norm_target_exts:
+                if (
+                    img.is_file()
+                    and not img.name.startswith("._")
+                    and img.name != ".DS_Store"
+                    and img.suffix.lower().lstrip(".") in norm_target_exts
+                ):
                     image_files.append(str(img))
         elif p.is_file() and p.suffix.lower().lstrip(".") in norm_target_exts:
             image_files.append(str(p))

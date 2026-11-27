@@ -51,9 +51,9 @@ class TestResizeFPS(unittest.TestCase):
             img_file = Path(tmpdir) / "test.mp4"
             img_file.touch()
 
-            # char_inputs: Method=1(Pct), Pct=50, Aspect=1(16:9), FPS=2(30), Metadata=1(Yes)
+            # char_inputs: Method=1(Pct), Pct=50, Aspect=1(16:9), FPS=2(30), Metadata=1(Yes), Dest=""
             char_inputs = ["1", "1", "2", "1"]
-            text_inputs = ["50"]
+            text_inputs = ["50", ""]
 
             with patch("modules.resize.get_video_dimensions", return_value=(1920, 1080)), \
                  patch("modules.resize.resize_single_file", return_value=("test.mp4", True, "", 0.1)) as mock_resize, \

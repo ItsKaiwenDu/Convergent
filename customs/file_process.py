@@ -123,6 +123,12 @@ FORMAT_REGISTRY = [
     FormatDef("TXT", "5", ["PDF", "HTML", "DOCX", "MD", "RTF"], "convert_txt"),
 ]
 
+def is_ignored_system_file(path: Path) -> bool:
+    """Return True for macOS AppleDouble (._*), .DS_Store, and __MACOSX metadata artifacts."""
+    name = path.name
+    return name.startswith("._") or name == ".DS_Store" or "__MACOSX" in path.parts
+
+
 def normalize_format_alias(fmt: str) -> str:
     """
     Normalizes format extension aliases (e.g. JPEG -> JPG, TIFF -> TIF, HTM -> HTML).
@@ -320,6 +326,8 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
     for p in paths:
         path_obj = Path(os.path.expanduser(p))
         if path_obj.is_file():
+            if is_ignored_system_file(path_obj):
+                continue
             ext = normalize_format_alias(path_obj.suffix.lower()[1:])
             if ext in source_fmts_upper:
                 files.append(path_obj)
@@ -329,7 +337,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
         elif path_obj.is_dir():
             has_dir_path = True
             for item in sorted(path_obj.iterdir(), key=lambda entry: entry.name):
-                if item.is_file():
+                if item.is_file() and not is_ignored_system_file(item):
                     ext = normalize_format_alias(item.suffix.lower()[1:])
                     if ext in source_fmts_upper:
                         files.append(item)
@@ -542,6 +550,38 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
 
 
 
+        approved_overwrites = set()
+
+        def _make_keep_both_target(orig_f, existing_out):
+            counter = 1
+            stem = orig_f.stem
+            suffix = orig_f.suffix
+            dest_parent = existing_out.parent
+            src_fmt = normalize_format_alias(suffix.lower()[1:])
+            is_pdf_imgs = (src_fmt == "PDF" and target_format in ("JPG", "PNG", "TIF", "BMP"))
+            target_suffix = f".{target_format.lower()}"
+            while True:
+                if is_pdf_imgs:
+                    candidate_output = dest_parent / f"{stem} ({counter})_images"
+                else:
+                    candidate_output = dest_parent / f"{stem} ({counter}){target_suffix}"
+                if not candidate_output.exists() and candidate_output not in target_map.values():
+                    break
+                counter += 1
+
+            temp_source = orig_f.parent / f"{stem} ({counter}){suffix}"
+            try:
+                if temp_source.exists() or temp_source.is_symlink():
+                    temp_source.unlink()
+                os.symlink(orig_f.name, str(temp_source))
+                final_files.append(temp_source)
+                temp_symlinks[temp_source] = orig_f
+                target_map[temp_source] = candidate_output
+                return candidate_output
+            except Exception as e:
+                console.print(f"   [bold red]Error creating temporary file: {e}[/bold red]")
+                return None
+
         for f in files:
             output = target_map.get(f, get_expected_output_path(f, target_format, output_dir=out_dir_path))
             if output.exists() and output.resolve() != f.resolve() and not overwrite and not skip and not keep_all:
@@ -553,6 +593,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                     choice = get_char("   Choice: ")
                     if choice == 'o':
                         console.print()
+                        approved_overwrites.add(f)
                         final_files.append(f)
                         break
                     elif choice == 'O':
@@ -569,52 +610,16 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                         break
                     elif choice == 'k':
                         console.print()
-                        counter = 1
-                        stem = f.stem
-                        suffix = f.suffix
-                        target_suffix = f".{target_format.lower()}"
-                        while True:
-                            candidate_output = f.parent / f"{stem} ({counter}){target_suffix}"
-                            if not candidate_output.exists():
-                                break
-                            counter += 1
-                        
-                        temp_source = f.parent / f"{stem} ({counter}){suffix}"
-                        try:
-                            if temp_source.exists() or temp_source.is_symlink():
-                                temp_source.unlink()
-                            os.symlink(f.name, str(temp_source))
-                            final_files.append(temp_source)
-                            temp_symlinks[temp_source] = f
-                            target_map[temp_source] = candidate_output
+                        candidate_output = _make_keep_both_target(f, output)
+                        if candidate_output is not None:
                             console.print(f"   [dim]Will save as: {candidate_output.name}[/dim]")
-                        except Exception as e:
-                            console.print(f"   [bold red]Error creating temporary file: {e}[/bold red]")
                         break
                     elif choice == 'K':
                         console.print()
                         keep_all = True
-                        counter = 1
-                        stem = f.stem
-                        suffix = f.suffix
-                        target_suffix = f".{target_format.lower()}"
-                        while True:
-                            candidate_output = f.parent / f"{stem} ({counter}){target_suffix}"
-                            if not candidate_output.exists():
-                                break
-                            counter += 1
-                        
-                        temp_source = f.parent / f"{stem} ({counter}){suffix}"
-                        try:
-                            if temp_source.exists() or temp_source.is_symlink():
-                                temp_source.unlink()
-                            os.symlink(f.name, str(temp_source))
-                            final_files.append(temp_source)
-                            temp_symlinks[temp_source] = f
-                            target_map[temp_source] = candidate_output
+                        candidate_output = _make_keep_both_target(f, output)
+                        if candidate_output is not None:
                             console.print(f"   [dim]Will save as: {candidate_output.name}[/dim]")
-                        except Exception as e:
-                            console.print(f"   [bold red]Error creating temporary file: {e}[/bold red]")
                         break
                     elif choice.lower() == 'c':
                         console.print()
@@ -628,26 +633,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                     if overwrite:
                         final_files.append(f)
                     elif keep_all:
-                        counter = 1
-                        stem = f.stem
-                        suffix = f.suffix
-                        target_suffix = f".{target_format.lower()}"
-                        while True:
-                            candidate_output = f.parent / f"{stem} ({counter}){target_suffix}"
-                            if not candidate_output.exists():
-                                break
-                            counter += 1
-                        
-                        temp_source = f.parent / f"{stem} ({counter}){suffix}"
-                        try:
-                            if temp_source.exists() or temp_source.is_symlink():
-                                temp_source.unlink()
-                            os.symlink(f.name, str(temp_source))
-                            final_files.append(temp_source)
-                            temp_symlinks[temp_source] = f
-                            target_map[temp_source] = candidate_output
-                        except Exception as e:
-                            console.print(f"   [bold red]Error creating temporary file: {e}[/bold red]")
+                        _make_keep_both_target(f, output)
                 else:
                     final_files.append(f)
         
@@ -717,15 +703,16 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                     proc_kwargs = {}
                     if out_dir_path:
                         proc_kwargs["output_dir"] = out_dir_path
-                        proc_kwargs["overwrite"] = overwrite
                     futures = {}
                     for f in files:
                         ctx = contextvars.copy_context()
                         exp_target = target_map.get(f)
                         kw = dict(proc_kwargs)
+                        if out_dir_path:
+                            kw["overwrite"] = overwrite or (f in approved_overwrites)
                         if exp_target and exp_target != get_expected_output_path(f, target_format, output_dir=out_dir_path):
                             kw["explicit_output_file"] = exp_target
-                            kw["overwrite"] = overwrite
+                            kw["overwrite"] = overwrite or (f in approved_overwrites)
                         fut = executor.submit(ctx.run, process_single_file, conv, f, target_format, fps, bitrate, md_pdf_mode, strip_metadata, ocr, stt, model, language, hwaccel, dpi, **kw)
                         futures[fut] = f
                     
@@ -793,10 +780,10 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                 proc_kwargs = {}
                 if out_dir_path:
                     proc_kwargs["output_dir"] = out_dir_path
-                    proc_kwargs["overwrite"] = overwrite
+                    proc_kwargs["overwrite"] = overwrite or (f in approved_overwrites)
                 if exp_target and exp_target != get_expected_output_path(f, target_format, output_dir=out_dir_path):
                     proc_kwargs["explicit_output_file"] = exp_target
-                    proc_kwargs["overwrite"] = overwrite
+                    proc_kwargs["overwrite"] = overwrite or (f in approved_overwrites)
                 name, success, error, duration = process_single_file(conv, f, target_format, fps, bitrate, md_pdf_mode, strip_metadata, ocr, stt, model, language, hwaccel, dpi, **proc_kwargs)
                 if success:
                     success_count += 1
@@ -915,11 +902,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
 
 def prompt_move_files(console, get_char, get_input, file_paths, original_files=None):
     """
-    Prompts user to optionally move converted files/folders to another directory,
-    or delete original files.
-    If user presses 'm'/'M', they can enter a folder path to move converted files.
-    If user presses 'd'/'D' and original files are provided, original files are sent to Trash.
-    Otherwise, they can press any other key to continue.
+    Prompts user for post-conversion options: delete original files, undo (trash outputs), or quit.
     """
     if not file_paths:
         get_char("\nPress any key to continue...")
@@ -928,59 +911,11 @@ def prompt_move_files(console, get_char, get_input, file_paths, original_files=N
     console.print("\n[bold yellow]Post-Convert Options:[/bold yellow]")
     if original_files:
         console.print(" [bold cyan]D.[/bold cyan] Delete original files")
-    console.print(" [bold cyan]M.[/bold cyan] Move converted files")
     console.print(" [bold cyan]U.[/bold cyan] Undo")
     console.print(" [bold cyan]Q.[/bold cyan] Quit")
     choice = get_char("\nSelect Option (or any other key to continue): ")
     
-    if choice.lower() == 'm':
-        while True:
-            dest_dir_str = get_input("[bold yellow]Enter target folder path: [/bold yellow]")
-            if not dest_dir_str:
-                console.print("[yellow]Move cancelled.[/yellow]")
-                get_char("\nPress any key to continue...")
-                break
-                
-            dest_dir_clean = dest_dir_str.strip()
-            try:
-                parts = shlex.split(dest_dir_clean)
-                if parts:
-                    dest_dir_clean = parts[0]
-            except:
-                dest_dir_clean = dest_dir_clean.strip("'\"").strip()
-                
-            dest_dir = Path(os.path.expanduser(dest_dir_clean))
-            try:
-                dest_dir.mkdir(parents=True, exist_ok=True)
-            except Exception as e:
-                console.print(f"[bold red]Error: Could not create folder '{dest_dir}': {e}[/bold red]")
-                continue
-                
-            moved_count = 0
-            for path in file_paths:
-                path_obj = Path(path)
-                if not path_obj.exists():
-                    continue
-                try:
-                    dest_path = dest_dir / path_obj.name
-                    if dest_path.exists():
-                        if dest_path.is_dir():
-                            shutil.rmtree(dest_path)
-                        else:
-                            dest_path.unlink()
-                    shutil.move(str(path_obj), str(dest_dir))
-                    moved_count += 1
-                except Exception as e:
-                    console.print(f"[bold red]Error: Failed to move {path_obj.name} to {dest_dir}: {e}[/bold red]")
-            
-            if moved_count > 0:
-                console.print(f"[bold green]Successfully moved {moved_count} file(s) to: {dest_dir}[/bold green]")
-            else:
-                console.print("[yellow]No files were moved.[/yellow]")
-            
-            get_char("\nPress any key to continue...")
-            break
-    elif choice.lower() == 'd' and original_files:
+    if choice.lower() == 'd' and original_files:
         deleted_count = 0
         for path in original_files:
             path_obj = Path(os.path.expanduser(path))

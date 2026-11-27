@@ -34,13 +34,13 @@ import shlex
 from pathlib import Path
 from modules import pdf_manip, image, video, audio, doc, compress, decompress, combine, split, ocr, stt
 from customs import shortcut, file_process
-from customs.file_process import prompt_move_files, FORMAT_REGISTRY, load_failed_run, clear_failed_run, process_stream, retry_options
+from customs.file_process import prompt_move_files, FORMAT_REGISTRY, load_failed_run, clear_failed_run, process_stream, retry_options, is_ignored_system_file
 from customs.check_deps import ensure_dependencies, MissingDependencyError
 from customs.run_command import run_command
 from customs.console import (
     console, set_stderr_mode, get_input, get_char, get_choice,
     prompt_fps, prompt_bitrate, prompt_strip_metadata,
-    clean_paths, flush_stdin, prompt_paths
+    clean_paths, flush_stdin, prompt_paths, prompt_destination
 )
 
 def clear_screen():
@@ -280,7 +280,7 @@ def check_and_prompt_md_pdf(target_fmt, paths, console, get_char, time):
         elif path_obj.is_dir():
             try:
                 for item in path_obj.iterdir():
-                    if item.is_file() and item.suffix.lower() == ".md":
+                    if item.is_file() and not is_ignored_system_file(item) and item.suffix.lower() == ".md":
                         has_md = True
                         break
             except:
@@ -352,6 +352,8 @@ def handle_combine(conv, paths, console, get_char, get_choice, get_input):
     for p in paths:
         path_obj = Path(os.path.expanduser(p))
         if path_obj.is_file():
+            if is_ignored_system_file(path_obj):
+                continue
             suffix = path_obj.suffix.lower()
             if suffix == ".pdf":
                 pdf_files.append(path_obj)
@@ -368,13 +370,13 @@ def handle_combine(conv, paths, console, get_char, get_choice, get_input):
             elif suffix == ".txt":
                 txt_files.append(path_obj)
         elif path_obj.is_dir():
-            pdf_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".pdf"])
-            mp4_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() in video_exts])
-            mp3_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".mp3"])
-            gif_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".gif"])
-            docx_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".docx"])
-            pptx_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".pptx"])
-            txt_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".txt"])
+            pdf_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pdf"])
+            mp4_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in video_exts])
+            mp3_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".mp3"])
+            gif_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".gif"])
+            docx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".docx"])
+            pptx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pptx"])
+            txt_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".txt"])
     
     combine_type = None
     available_types = []
@@ -431,33 +433,40 @@ def handle_combine(conv, paths, console, get_char, get_choice, get_input):
         return False
 
 def handle_split(conv, paths, console, get_char, get_input):
+    split_exts = {".pdf", ".mp4", ".mp3", ".gif", ".docx", ".pptx"}
+    split_targets = [
+        p for p in paths
+        if not Path(os.path.expanduser(p)).is_dir()
+        and not is_ignored_system_file(Path(os.path.expanduser(p)))
+        and Path(os.path.expanduser(p)).suffix.lower() in split_exts
+    ]
+    dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths) if split_targets else None
     split_dirs = []
-    for path in paths:
-        p = Path(path)
-        if p.is_dir():
-            continue
+    for path in split_targets:
+        p = Path(os.path.expanduser(path))
+        out_arg = str(Path(dest_dir) / f"{p.stem}_split") if dest_dir and len(split_targets) > 1 else dest_dir
         if p.suffix.lower() == ".pdf":
-            out_dir = conv.split_pdf(path)
+            out_dir = conv.split_pdf(path, output_dir=out_arg)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".mp4":
-            out_dir = conv.split_video(path)
+            out_dir = conv.split_video(path, output_dir=out_arg)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".mp3":
-            out_dir = conv.split_audio(path)
+            out_dir = conv.split_audio(path, output_dir=out_arg)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".gif":
-            out_dir = conv.split_gif(path)
+            out_dir = conv.split_gif(path, output_dir=out_arg)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".docx":
-            out_dir = conv.split_docx(path)
+            out_dir = conv.split_docx(path, output_dir=out_arg)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".pptx":
-            out_dir = conv.split_pptx(path)
+            out_dir = conv.split_pptx(path, output_dir=out_arg)
             if out_dir:
                 split_dirs.append(out_dir)
     
@@ -480,7 +489,7 @@ def handle_compress(conv, paths, console, get_char, get_input, time):
             total_files += 1
         elif path_obj.is_dir():
             for _ in path_obj.rglob('*'):
-                if _.is_file():
+                if _.is_file() and not is_ignored_system_file(_):
                     total_files += 1
     
     if total_files > 50:
@@ -529,8 +538,10 @@ def handle_compress(conv, paths, console, get_char, get_input, time):
     output_name = get_input(f"\nEnter name for archive (default: compressed.{target_fmt.lower()}): ")
     if not output_name:
         output_name = f"compressed.{target_fmt.lower()}"
+
+    dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths)
         
-    success, error, out_path = conv.compress(paths, output_name, target_fmt, password)
+    success, error, out_path = conv.compress(paths, output_name, target_fmt, password, output_dir=dest_dir)
     if success:
         console.print(f"\n[bold green]Successfully compressed into {output_name}[/bold green]")
         prompt_move_files(console, get_char, get_input, [out_path], original_files=paths)
@@ -542,11 +553,7 @@ def handle_compress(conv, paths, console, get_char, get_input, time):
         return False
 
 def handle_decompress(conv, paths, console, get_char, get_input, flush_stdin, clean_paths):
-    console.print(f"\n[bold yellow]Enter output directory (leave blank for default):[/bold yellow]")
-    flush_stdin()
-    out_dirs = clean_paths(get_input("Dir: "))
-    out_dir = out_dirs[0] if out_dirs else None
-    flush_stdin()
+    out_dir = prompt_destination(console, get_input, flush_stdin, clean_paths)
         
     num_archives = len(paths)
     if num_archives > 50:
@@ -598,8 +605,10 @@ def handle_ocr(conv, paths, console, get_char, get_input, time):
         time.sleep(0.5)
         return False
         
+    dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths)
+
     success_map = {}
-    converted = conv.process(["JPG", "PNG", "HEIC", "WEBP", "PDF"], target_fmt, paths, ocr=True, success_map=success_map, use_cache=True)
+    converted = conv.process(["JPG", "PNG", "HEIC", "WEBP", "PDF"], target_fmt, paths, ocr=True, success_map=success_map, use_cache=True, output_dir=dest_dir)
     if converted:
         prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
         return True
@@ -666,6 +675,8 @@ def handle_stt(conv, paths, console, get_char, get_input, time):
             )
             break
 
+    dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths)
+
     success_map = {}
     converted = conv.process(
         ["MP3", "WAV", "M4A", "FLAC", "AAC", "OGG", "MP4", "MOV", "MKV", "WEBM", "AVI"],
@@ -674,7 +685,8 @@ def handle_stt(conv, paths, console, get_char, get_input, time):
         stt=True,
         model=model,
         success_map=success_map,
-        use_cache=True
+        use_cache=True,
+        output_dir=dest_dir,
     )
     if converted:
         prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
@@ -773,8 +785,10 @@ def handle_convert(conv, cat_id, paths, console, get_char, get_choice, get_input
 
         break
 
+    dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths)
+
     success_map = {}
-    converted = conv.process(source_fmts, target_fmt, paths, fps=fps, bitrate=bitrate, md_pdf_mode=md_pdf_mode, strip_metadata=strip_metadata, success_map=success_map, use_cache=True)
+    converted = conv.process(source_fmts, target_fmt, paths, fps=fps, bitrate=bitrate, md_pdf_mode=md_pdf_mode, strip_metadata=strip_metadata, success_map=success_map, use_cache=True, output_dir=dest_dir)
     if converted:
         prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
         return True
@@ -1003,8 +1017,10 @@ def main():
             paths = failed_run["paths"]
             source_fmts = failed_run["source_formats"]
             target_fmt = failed_run["target_format"]
+            dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths)
             success_map = {}
             converted = conv.process(source_fmts, target_fmt, existing_failed,
+                                     output_dir=dest_dir,
                                      success_map=success_map, **retry_options(failed_run))
             prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
             continue
@@ -1048,7 +1064,7 @@ def main():
                 if has_dir and not has_file:
                     is_empty = all(
                         Path(os.path.expanduser(p)).is_dir()
-                        and not any(f.is_file() for f in Path(os.path.expanduser(p)).rglob("*"))
+                        and not any(f.is_file() and not is_ignored_system_file(f) for f in Path(os.path.expanduser(p)).rglob("*"))
                         for p in cur_valid
                     )
                     if is_empty:

@@ -2,7 +2,8 @@ import json
 import os
 import time
 from pathlib import Path
-from customs.console import get_choice
+from customs.console import get_choice, prompt_destination
+from customs.file_process import is_ignored_system_file
 
 SHORTCUTS_FILE = Path.home() / ".convergent_shortcuts.json"
 MENU_LABEL_WIDTH = 14
@@ -99,6 +100,8 @@ def inspect_paths(paths):
     for p in paths:
         path_obj = Path(os.path.expanduser(p))
         if path_obj.is_file():
+            if is_ignored_system_file(path_obj):
+                continue
             has_file = True
             name_lower = path_obj.name.lower()
             matched_archive = False
@@ -122,7 +125,7 @@ def inspect_paths(paths):
             count = 0
             try:
                 for item in path_obj.rglob("*"):
-                    if item.is_file():
+                    if item.is_file() and not is_ignored_system_file(item):
                         name_lower = item.name.lower()
                         matched_archive = False
                         for a_suf in archive_suffixes:
@@ -1013,6 +1016,8 @@ def _run_combine_shortcut(conv, sc, paths, console, get_char, get_input, prompt_
     for p in paths:
         path_obj = Path(os.path.expanduser(p))
         if path_obj.is_file():
+            if is_ignored_system_file(path_obj):
+                continue
             suffix = path_obj.suffix.lower()
             if suffix == ".pdf":
                 pdf_files.append(path_obj)
@@ -1029,13 +1034,13 @@ def _run_combine_shortcut(conv, sc, paths, console, get_char, get_input, prompt_
             elif suffix == ".txt":
                 txt_files.append(path_obj)
         elif path_obj.is_dir():
-            pdf_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".pdf"])
-            mp4_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".mp4"])
-            mp3_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".mp3"])
-            gif_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".gif"])
-            docx_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".docx"])
-            pptx_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".pptx"])
-            txt_files.extend([f for f in path_obj.iterdir() if f.is_file() and f.suffix.lower() == ".txt"])
+            pdf_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pdf"])
+            mp4_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".mp4"])
+            mp3_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".mp3"])
+            gif_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".gif"])
+            docx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".docx"])
+            pptx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pptx"])
+            txt_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".txt"])
 
     combine_type = sc.get("combine_type", "auto")
     if combine_type == "auto":
@@ -1097,32 +1102,47 @@ def _run_combine_shortcut(conv, sc, paths, console, get_char, get_input, prompt_
             get_char("\nPress any key to continue...")
     return True
 
-def _run_split_shortcut(conv, paths, console, get_char, get_input, prompt_move_files, interactive=True):
+def _run_split_shortcut(conv, paths, console, get_char, get_input, prompt_move_files, flush_stdin, clean_paths, interactive=True):
+    split_exts = {".pdf", ".mp4", ".mp3", ".gif", ".docx", ".pptx"}
+    split_targets = [
+        p for p in paths
+        if not Path(os.path.expanduser(p)).is_dir()
+        and not is_ignored_system_file(Path(os.path.expanduser(p)))
+        and Path(os.path.expanduser(p)).suffix.lower() in split_exts
+    ]
+    dest_dir = (
+        prompt_destination(console, get_input, flush_stdin, clean_paths)
+        if interactive and split_targets
+        else None
+    )
     split_dirs = []
     for path in paths:
-        p = Path(path)
+        p = Path(os.path.expanduser(path))
+        if is_ignored_system_file(p):
+            continue
+        out_arg = str(Path(dest_dir) / f"{p.stem}_split") if dest_dir and len(split_targets) > 1 else dest_dir
         if p.suffix.lower() == ".pdf":
-            out_dir = conv.split_pdf(path, interactive=interactive)
+            out_dir = conv.split_pdf(path, output_dir=out_arg, interactive=interactive)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".mp4":
-            out_dir = conv.split_video(path, interactive=interactive)
+            out_dir = conv.split_video(path, output_dir=out_arg, interactive=interactive)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".mp3":
-            out_dir = conv.split_audio(path, interactive=interactive)
+            out_dir = conv.split_audio(path, output_dir=out_arg, interactive=interactive)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".gif":
-            out_dir = conv.split_gif(path, interactive=interactive)
+            out_dir = conv.split_gif(path, output_dir=out_arg, interactive=interactive)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".docx":
-            out_dir = conv.split_docx(path, interactive=interactive)
+            out_dir = conv.split_docx(path, output_dir=out_arg, interactive=interactive)
             if out_dir:
                 split_dirs.append(out_dir)
         elif p.suffix.lower() == ".pptx":
-            out_dir = conv.split_pptx(path, interactive=interactive)
+            out_dir = conv.split_pptx(path, output_dir=out_arg, interactive=interactive)
             if out_dir:
                 split_dirs.append(out_dir)
         else:
@@ -1144,11 +1164,12 @@ def _run_resize_shortcut(paths, conv, console, get_char, get_input, interactive=
     resize.resize_media(paths, conv, console, get_char, get_input)
     return True
 
-def _run_compress_shortcut(conv, sc, paths, console, get_char, get_input, prompt_move_files, interactive=True):
+def _run_compress_shortcut(conv, sc, paths, console, get_char, get_input, prompt_move_files, flush_stdin, clean_paths, interactive=True):
     target_fmt = sc["target_fmt"]
     password = sc.get("password")
     output_name = sc.get("output_name") or f"compressed.{target_fmt.lower()}"
-    success, error, out_path = conv.compress(paths, output_name, target_fmt, password, interactive=interactive)
+    dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths) if interactive else None
+    success, error, out_path = conv.compress(paths, output_name, target_fmt, password, output_dir=dest_dir, interactive=interactive)
     if success:
         console.print(f"\n[bold green]Successfully compressed into {output_name}[/bold green]")
         if interactive and prompt_move_files:
@@ -1166,11 +1187,7 @@ def _run_decompress_shortcut(conv, sc, paths, console, get_char, get_input, prom
         out_dirs = clean_paths(out_dir)
         out_dir = out_dirs[0] if out_dirs else None
     elif interactive:
-        console.print(f"\n[bold yellow]Enter output directory (leave blank for default):[/bold yellow]")
-        flush_stdin()
-        out_dirs = clean_paths(get_input("Dir: "))
-        out_dir = out_dirs[0] if out_dirs else None
-        flush_stdin()
+        out_dir = prompt_destination(console, get_input, flush_stdin, clean_paths)
 
     decompressed_dirs = []
     for path in paths:
@@ -1230,27 +1247,29 @@ def run_shortcut(
     if operation == "combine":
         return _run_combine_shortcut(conv, sc, paths, console, get_char, get_input, prompt_move_files, interactive)
     if operation == "split":
-        return _run_split_shortcut(conv, paths, console, get_char, get_input, prompt_move_files, interactive)
+        return _run_split_shortcut(conv, paths, console, get_char, get_input, prompt_move_files, flush_stdin, clean_paths, interactive)
     if operation == "resize":
         return _run_resize_shortcut(paths, conv, console, get_char, get_input, interactive)
     if operation == "compress":
-        return _run_compress_shortcut(conv, sc, paths, console, get_char, get_input, prompt_move_files, interactive)
+        return _run_compress_shortcut(conv, sc, paths, console, get_char, get_input, prompt_move_files, flush_stdin, clean_paths, interactive)
     if operation == "decompress":
         return _run_decompress_shortcut(
             conv, sc, paths, console, get_char, get_input, prompt_move_files, flush_stdin, clean_paths, interactive
         )
     if operation == "ocr":
         target_fmt = sc.get("target_fmt", "TXT")
+        dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths) if interactive else None
         success_map = {}
-        converted = conv.process(["JPG", "PNG", "HEIC", "WEBP", "PDF"], target_fmt, paths, ocr=True, interactive=interactive, success_map=success_map, use_cache=use_cache)
+        converted = conv.process(["JPG", "PNG", "HEIC", "WEBP", "PDF"], target_fmt, paths, ocr=True, interactive=interactive, success_map=success_map, use_cache=use_cache, output_dir=dest_dir)
         if interactive and prompt_move_files:
             prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
         return True
     if operation == "stt":
         target_fmt = sc.get("target_fmt", "TXT")
         model = sc.get("model", "base")
+        dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths) if interactive else None
         success_map = {}
-        converted = conv.process(["MP3", "WAV", "M4A", "FLAC", "AAC", "OGG", "MP4", "MOV", "MKV", "WEBM"], target_fmt, paths, stt=True, model=model, interactive=interactive, success_map=success_map, use_cache=use_cache)
+        converted = conv.process(["MP3", "WAV", "M4A", "FLAC", "AAC", "OGG", "MP4", "MOV", "MKV", "WEBM"], target_fmt, paths, stt=True, model=model, interactive=interactive, success_map=success_map, use_cache=use_cache, output_dir=dest_dir)
         if interactive and prompt_move_files:
             prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
         return True
@@ -1276,6 +1295,8 @@ def run_shortcut(
         if md_pdf_mode == "back":
             return False
 
+    dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths) if interactive else None
+
     success_map = {}
     converted = conv.process(
         source_fmts,
@@ -1291,6 +1312,7 @@ def run_shortcut(
         interactive=interactive,
         success_map=success_map,
         use_cache=use_cache,
+        output_dir=dest_dir,
     )
     if interactive and prompt_move_files:
         prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
