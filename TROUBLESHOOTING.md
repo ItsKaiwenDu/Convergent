@@ -6,8 +6,10 @@ Common issues and fixes, organized from daily usage to specific subsystems and s
 
 | Problem | Step-by-Step Fix |
 | :--- | :--- |
-| **Cache taking up too much disk space** | 1. Run `make cache` to inspect current cache usage in `~/.cache/convergent/`.<br>2. Run `make clean-cache` to clear cached models and temporary files. |
+| **Cache taking up too much disk space** | 1. Run `make cache` to inspect current checksum cache usage in `~/.convergent_cache.sqlite`.<br>2. Run `make cache-clear` to clear the checksum cache (downloaded STT models live separately in `~/.cache/convergent/models/`). |
+| **CLI `--overwrite` skips conversion** | Convergent's checksum cache skips unchanged files even when `--overwrite` is set. Pass `--no-cache` (or `--force`) alongside `--overwrite` to force re-conversion. |
 | **Dependency installation fails** | 1. Run `make check` to see which tools are missing.<br>2. Ensure you have internet access and a supported package manager (`brew`, `apt`, `dnf`, or `pacman`).<br>3. On Linux unattended installs, ensure `root` or passwordless `sudo` is available, or install the missing package manually. |
+| **`make setup-mcp` fails on Enterprise Linux (Rocky/RHEL 9)** | The `mcp` Python SDK requires **Python 3.10+**, while Rocky/RHEL 9 ships Python 3.9 by default. Create a Python 3.10–3.13 virtual environment (e.g., via `uv` or `dnf install python3.12`) and run `make setup-mcp PYTHON=/path/to/venv/bin/python`. |
 | **Output file already exists / unexpected `_1` suffix** | Convergent automatically appends `_1`, `_2`, etc. when an output file already exists to prevent accidental overwrites. Rename or remove the existing file if you want the original filename. |
 | **Permission denied or `Operation not permitted` on macOS** | 1. Open **System Settings > Privacy & Security > Full Disk Access**.<br>2. Enable access for your terminal app (Terminal, iTerm2, Warp, etc.) and retry. |
 | **Terminal UI looks broken or keys don't respond** | 1. Ensure you are running in an interactive TTY terminal (not a non-interactive pipe or Windows).<br>2. For scripted or headless runs, pass explicit CLI flags or use `Convergent.py --mcp`. |

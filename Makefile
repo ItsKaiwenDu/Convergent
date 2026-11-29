@@ -53,7 +53,7 @@ shortcut: ## Create desktop shortcut
 	read SHORTCUT_NAME; \
 	SHORTCUT_NAME=$${SHORTCUT_NAME:-Convergent}; \
 	DEST_PATH="$$DEST_DIR/$$SHORTCUT_NAME.command"; \
-	echo "#!/bin/bash\ncd \"$(CURDIR)\"\nmake start" > "$$DEST_PATH"; \
+	printf '#!/bin/bash\ncd "%s"\nmake start\n' "$(CURDIR)" > "$$DEST_PATH"; \
 	chmod +x "$$DEST_PATH"; \
 	echo "Done! Created $$DEST_PATH"
 

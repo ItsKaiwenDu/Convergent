@@ -322,7 +322,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--stdin", action="store_true", help="Read binary input from standard input (stdin)")
     parser.add_argument("--stdout", action="store_true", help="Write binary converted output to standard output (stdout)")
     parser.add_argument("--jobs", "-j", type=int, help="Number of parallel jobs (default: CPU count)")
-    parser.add_argument("--overwrite", action="store_true", help="Overwrite existing output files without prompting")
+    parser.add_argument("--overwrite", action="store_true", help="Overwrite existing output files without prompting (combine with --no-cache/--force to bypass checksum cache)")
     parser.add_argument("--skip", action="store_true", help="Skip existing output files without prompting")
     parser.add_argument("--strip-metadata", action="store_true", help="Remove EXIF/IPTC/metadata from images for privacy")
     parser.add_argument("--dpi", type=int, default=None, help="Resolution DPI for PDF to image conversion (default: 300)")
@@ -992,6 +992,9 @@ def main():
         flush_stdin()
 
         if not raw_input or not raw_input.strip():
+            if not sys.stdin.isatty():
+                console.print("[bold red]Error: Interactive mode requires a TTY terminal. Pass CLI flags (e.g., --from, --to, --path) or use --mcp for non-interactive runs.[/bold red]")
+                sys.exit(1)
             continue
 
         trimmed = raw_input.strip()

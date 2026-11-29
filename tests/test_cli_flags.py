@@ -138,6 +138,17 @@ class TestCLIFlags(unittest.TestCase):
         self.assertNotIn("NTB", self.conv.formats)
         self.assertFalse(hasattr(self.conv, "convert_ntb"))
 
+    def test_interactive_mode_exits_cleanly_without_tty(self):
+        from Convergent import main
+        with patch("sys.argv", ["Convergent.py"]), \
+             patch("sys.stdin.isatty", return_value=False), \
+             patch("Convergent.clear_screen"), \
+             patch("Convergent.flush_stdin"), \
+             patch("Convergent.get_input", return_value=""):
+            with self.assertRaises(SystemExit) as result:
+                main()
+        self.assertEqual(result.exception.code, 1)
+
 
 if __name__ == "__main__":
     from unittest.mock import patch

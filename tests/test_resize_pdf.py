@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -7,7 +8,15 @@ from pathlib import Path
 
 from customs import shortcut
 from modules import resize
-from mcp_server.server import resize as mcp_resize_media
+
+HAS_MCP = (
+    importlib.util.find_spec("mcp") is not None
+    and importlib.util.find_spec("pydantic") is not None
+)
+if HAS_MCP:
+    from mcp_server.server import resize as mcp_resize_media
+else:
+    mcp_resize_media = None
 
 
 class TestResizePDF(unittest.TestCase):
@@ -207,6 +216,8 @@ class TestResizePDF(unittest.TestCase):
         self.assertTrue(out_file.exists())
 
     def test_mcp_resize_pdf(self):
+        if not HAS_MCP:
+            self.skipTest("Optional MCP SDK is not installed; run make setup-mcp")
         if not self.has_gs:
             self.skipTest("Ghostscript required")
         pdf_path = self._create_sample_pdf("mcp_test.pdf", w=600, h=800)

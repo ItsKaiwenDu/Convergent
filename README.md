@@ -17,7 +17,7 @@
 -   **Local MCP for AI Agent**: Built-in Model Context Protocol (`stdio`) server that lets AI coding assistants (Codex, Claude Code, Google Antigravity, OpenCode, etc.) run file conversions directly on your machine.
 -   **Optimized for Efficiency**: Multi-core parallel batch processing, hardware-accelerated transcoding (`VideoToolbox`, `NVENC`, `QSV`, Apple Metal for Whisper), and `blake2b` checksum caching to skip unchanged files.
 -   **Shortcuts**: Save and trigger your frequent conversion workflows with single-key shortcuts in the interactive menu, or run them straight from macOS Finder's right-click Quick Action menu.
--   **Private & Offline Use**: Runs 100% offline with zero cloud uploads, strips hidden `EXIF/IPTC` metadata, previews filename collisions before overwriting, and moves replaced files to macOS Trash for safe recovery.
+-   **Private & Offline Use**: Runs 100% offline with zero cloud uploads, strips hidden `EXIF/IPTC` metadata, previews filename collisions before overwriting, and moves replaced files to Trash (macOS Trash or Linux `gio trash` / `trash-put`) for safe recovery.
 
 ## Getting Started
 
@@ -108,7 +108,7 @@ For automated workflows, pass arguments using `ARGS`. CLI batches never prompt; 
 | `--no-cache`, `--force` | Disable cache and force re-conversion of all files |
 | `--cache-ttl` | Cache expiration Time-To-Live in days (default: `30`, `0` to disable) |
 | `--shortcut` | Run a saved shortcut by key (requires `--path` unless shortcut has a fixed path) |
-| `--overwrite` | Overwrite existing output files without prompting |
+| `--overwrite` | Overwrite existing output files without prompting (combine with `--no-cache`/`--force` to bypass checksum cache) |
 | `--skip` | Skip existing output files without prompting |
 | `--resume` | Resume / retry last failed batch conversion |
 
@@ -156,7 +156,7 @@ Convergent runs as a **100% local Model Context Protocol (MCP) server** over `st
      }
    }
    ```
-3. To start server, run `make mcp` (or `python3 Convergent.py --mcp --install-deps` to allow auto tool/model downloads).
+3. To start server, run `make mcp` (or `python3 Convergent.py --mcp --install-deps` to allow auto tool/model downloads). Both `Convergent.py --mcp` and `mcp_server/server.py` (printed by `make mcp-config`) launch the same local `stdio` MCP server.
 
 ### Available MCP Tools
 
@@ -211,7 +211,7 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues and step-by-step 
 | **UI/Styling** | [Rich](https://github.com/Textualize/rich) | - |
 
 > [!NOTE]
-> **Compatibility**: This utility is **macOS-first**. Linux is supported and dependencies can be automatically installed via `apt`, `dnf`, or `pacman`. Windows is **not supported** due to `tty` terminal dependency.
+> **Compatibility**: This utility is **macOS-first**. Linux is supported and dependencies can be automatically installed via `apt`, `dnf`, or `pacman` (on distros shipping Python 3.9 such as Rocky/RHEL 9, use a Python 3.10+ virtual environment for `make setup-mcp`). Windows is **not supported** due to `tty` terminal dependency.
 
 ## Project Structure
 
