@@ -6,10 +6,14 @@
 > It leverages power of FFmpeg and ImageMagick to provide seamless transformations between images, videos, and documents with a premium command-line experience.
 
 [![CI](https://github.com/ItsKaiwenDu/Convergent/actions/workflows/ci.yml/badge.svg)](https://github.com/ItsKaiwenDu/Convergent/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ItsKaiwenDu/Convergent)](https://github.com/ItsKaiwenDu/Convergent/releases/latest)
+[![License](https://img.shields.io/github/license/ItsKaiwenDu/Convergent)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](#prerequisites)
 
 ## Key Features
 
--   **Daily Conversion Formats**: Convert, merge, split, resize, and compress everyday images, videos, audio, documents, and archives—plus extract text from scans (`OCR`) and transcribe speech to text.
+-   **Daily Conversion Formats**: Convert, merge, split, resize, and compress everyday images, videos, audio, documents, and archives, plus extract text from scans (`OCR`) and transcribe speech to text.
 -   **Local MCP for AI Agent**: Built-in Model Context Protocol (`stdio`) server that lets AI coding assistants (Codex, Claude Code, Google Antigravity, OpenCode, etc.) run file conversions directly on your machine.
 -   **Optimized for Efficiency**: Multi-core parallel batch processing, hardware-accelerated transcoding (`VideoToolbox`, `NVENC`, `QSV`, Apple Metal for Whisper), and `blake2b` checksum caching to skip unchanged files.
 -   **Shortcuts**: Save and trigger your frequent conversion workflows with single-key shortcuts in the interactive menu, or run them straight from macOS Finder's right-click Quick Action menu.
