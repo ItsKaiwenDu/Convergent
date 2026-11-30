@@ -26,4 +26,4 @@ Common workflows using the interactive `Makefile` menu or direct CLI flags.
 | **Batch convert folder (strip EXIF & overwrite)** | `make start ARGS="--from HEIC --to JPG --path ./photos --strip-metadata --overwrite -j 4"` |
 | **Speech-to-Text (Video/Audio → TXT)** | `make start ARGS="--stt --model base --language en --path lecture.mp4"` |
 | **Run a saved shortcut** | `make start ARGS="--shortcut 1 --path ./input"` |
-| **Start local MCP server** | `make mcp` |
+| **Start local MCP server** | `python3 convergent.py --mcp` |

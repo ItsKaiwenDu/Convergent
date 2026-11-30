@@ -78,7 +78,7 @@ try:
     FuncMetadata.convert_result = _compact_convert_result
 except ModuleNotFoundError as exc:
     if exc.name == "mcp":
-        raise SystemExit("MCP support is optional. Install it with: make setup-mcp") from exc
+        raise SystemExit("MCP support is optional. Install it with: make mcp-setup") from exc
     raise
 from convergent import Converter, clean_paths
 from customs.file_process import FORMAT_REGISTRY

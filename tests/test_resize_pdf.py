@@ -217,7 +217,7 @@ class TestResizePDF(unittest.TestCase):
 
     def test_mcp_resize_pdf(self):
         if not HAS_MCP:
-            self.skipTest("Optional MCP SDK is not installed; run make setup-mcp")
+            self.skipTest("Optional MCP SDK is not installed; run make mcp-setup")
         if not self.has_gs:
             self.skipTest("Ghostscript required")
         pdf_path = self._create_sample_pdf("mcp_test.pdf", w=600, h=800)

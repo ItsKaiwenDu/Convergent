@@ -34,9 +34,9 @@
     cd convergent
     ```
     *Ensure `convergent.py`, `Makefile`, `modules/`, and `customs/` are all present in same directory.*
-2.  **Run Setup**:
+2.  **Initialize Convergent**:
     ```bash
-    make setup
+    make init
     ```
     *Installs `rich`; interactive mode offers missing conversion tools on first use and reuses installed ones.*
 3.  **Check Dependencies**:
@@ -64,24 +64,24 @@ See [EXAMPLE_USAGE.md](EXAMPLE_USAGE.md#user-makefile-examples) for examples.
 | Command | Description |
 |---|---|
 | `make start` | Launch interactive terminal UI with single-key navigation, drag-and-drop input, and saved shortcuts |
-| `make setup` | Install minimal CLI dependencies; conversion tools install on demand |
-| `make setup-mcp` | Install optional MCP support |
-| `make shortcut` | Generate a clickable `.command` desktop shortcut for instant one-click access |
-| `make quick-action` | Bind a saved shortcut to macOS Finder's right-click context menu (create shortcut via `make start` → `+` first) |
-| `make update` | Pull latest updates from GitHub and sync Python dependencies |
-| `make help` | View all available Makefile targets |
+| `make init` | Install core Python packages; conversion tools install on demand |
+| `make update` | Pull latest updates from GitHub and refresh Python packages |
+| `make check` | Check which conversion tools are installed |
+| `make shortcut` | Add or delete a clickable `.command` desktop shortcut for one-click access |
+| `make quick-action` | Add or delete a Finder right-click Quick Action on macOS (create a shortcut via `make start` → `+` first) |
+| `make help` | Show all available Makefile commands |
 
 ### Automation & Maintenance
 
 | Command | Description |
 |---|---|
-| `make mcp` | Start local MCP server over `stdio` for AI coding assistants |
-| `make mcp-config` | Print copy-paste JSON config for Claude Desktop, OpenCode, Cursor, etc. |
-| `make check` | Verify installed conversion dependencies |
-| `make test` | Run automated unit test suite |
-| `make cache` | Display cached fingerprint records, TTL, and SQLite database storage size (`~/.convergent_cache.sqlite`) |
-| `make cache-clear` | Delete all cached conversion checksums to force full re-conversion. This is automatically handled by Convergent. |
-| `make clean` | Remove all compiled Python `__pycache__` directories across workspace |
+| `make mcp-setup` | Install optional MCP server support |
+| `make mcp-config` | Print copy-paste MCP config JSON for Claude Desktop, OpenCode, Cursor, etc. |
+| `make cache` | Show conversion cache size, entry count, and TTL (`~/.convergent_cache.sqlite`) |
+| `make cache-clear` | Clear the conversion cache to force re-conversion |
+| `make test` | Run the automated unit test suite |
+| `make reset` | Reset Convergent to factory defaults and delete all local data (caches, temp files, shortcuts, Finder Quick Actions, and downloaded STT models; pass `FORCE=1` to skip confirmation) |
+| `make uninstall` | Remove all local Convergent data and print final repo/package removal steps (pass `FORCE=1` to skip confirmation) |
 
 ### CLI Mode (Arguments)
 For automated workflows, pass arguments using `ARGS`. CLI batches never prompt; missing tools return an error unless `--install-deps` is supplied. See [EXAMPLE_USAGE.md](EXAMPLE_USAGE.md#cli-mode-examples) for examples.
@@ -132,14 +132,14 @@ Convergent runs as a **100% local Model Context Protocol (MCP) server** over `st
 
 ### Option 1: Prompt for AI Agent
 
-1. **Setup**: "Install Convergent's MCP dependencies (`make setup-mcp`) and register its local `stdio` MCP server using `make mcp-config`."
+1. **Setup**: "Install Convergent's MCP dependencies (`make mcp-setup`) and register its local `stdio` MCP server using `make mcp-config`."
 2. **`/convergent` Skill Setup** "Create a minimal `/convergent` `SKILL.md` that points to Convergent's local MCP tools so you can invoke it on demand without consuming extra tokens."
 
 ### Option 2: Manual Setup
 
 1. Install optional MCP support & generate your client config:
    ```bash
-   make setup-mcp
+   make mcp-setup
    make mcp-config
    ```
 2. Add printed JSON to your AI client's MCP config (e.g., `claude_desktop_config.json`):
@@ -156,7 +156,7 @@ Convergent runs as a **100% local Model Context Protocol (MCP) server** over `st
      }
    }
    ```
-3. To start server, run `make mcp` (or `python3 convergent.py --mcp --install-deps` to allow auto tool/model downloads). Both `convergent.py --mcp` and `mcp_server/server.py` (printed by `make mcp-config`) launch the same local `stdio` MCP server.
+3. To start the server manually, run `python3 convergent.py --mcp` (or add `--install-deps` to allow auto tool/model downloads). Both `convergent.py --mcp` and `mcp_server/server.py` (printed by `make mcp-config`) launch the same local `stdio` MCP server.
 
 ### Available MCP Tools
 
@@ -211,7 +211,7 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues and step-by-step 
 | **UI/Styling** | [Rich](https://github.com/Textualize/rich) | - |
 
 > [!NOTE]
-> **Compatibility**: This utility is **macOS-first**. Linux is supported and dependencies can be automatically installed via `apt`, `dnf`, or `pacman` (on distros shipping Python 3.9 such as Rocky/RHEL 9, use a Python 3.10+ virtual environment for `make setup-mcp`). Windows is **not supported** due to `tty` terminal dependency.
+> **Compatibility**: This utility is **macOS-first**. Linux is supported and dependencies can be automatically installed via `apt`, `dnf`, or `pacman` (on distros shipping Python 3.9 such as Rocky/RHEL 9, use a Python 3.10+ virtual environment for `make mcp-setup`). Windows is **not supported** due to `tty` terminal dependency.
 
 ## Project Structure
 

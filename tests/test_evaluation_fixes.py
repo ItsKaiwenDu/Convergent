@@ -10,7 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import importlib.util
 if importlib.util.find_spec("mcp") is None:
-    raise unittest.SkipTest("Optional MCP SDK is not installed; run make setup-mcp")
+    raise unittest.SkipTest("Optional MCP SDK is not installed; run make mcp-setup")
 
 from customs.run_command import run_command, run_command_output
 from mcp_server.server import (

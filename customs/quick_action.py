@@ -1,14 +1,16 @@
 import argparse
 import json
 import plistlib
+import shutil
 import subprocess
 import sys
 import uuid
 from pathlib import Path
+from typing import Callable, List, Optional
 
 # Add parent directory to sys.path to allow importing from customs layer
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from customs.console import console, get_input
+from customs.console import console, get_char, get_input
 
 SHORTCUTS_FILE = Path.home() / ".convergent_shortcuts.json"
 SERVICES_DIR = Path.home() / "Library" / "Services"
@@ -123,7 +125,7 @@ def register_service():
         subprocess.run([str(pbs), "-update"], check=False)
     subprocess.run(["killall", "Finder"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-def pick_shortcut(shortcuts, key=None):
+def pick_shortcut(shortcuts, key=None, input_fn: Callable[[str], str] = get_input):
     if key:
         key = key.strip().upper()
         if key not in shortcuts:
@@ -144,13 +146,147 @@ def pick_shortcut(shortcuts, key=None):
         console.print(f"  [[bold cyan]{sym}[/bold cyan]] {shortcuts[sym]['title']}")
 
     while True:
-        choice = get_input("\n[bold yellow]Shortcut key to bind:[/bold yellow] ").upper()
+        choice = input_fn("\n[bold yellow]Shortcut key to bind:[/bold yellow] ").strip().upper()
         if choice in shortcuts:
             return choice, shortcuts[choice]
         console.print(f"[bold red]Invalid key.[/bold red] Choose one of: {', '.join(keys)}")
 
+def is_convergent_workflow(workflow_dir: Path, repo: Optional[Path] = None) -> bool:
+    if workflow_dir.name.startswith("Convergent"):
+        return True
+    wflow_file = workflow_dir / "Contents" / "document.wflow"
+    if not wflow_file.is_file():
+        return False
+    repo_str = str(repo.resolve()) if repo else ""
+    try:
+        with open(wflow_file, "rb") as f:
+            data = plistlib.load(f)
+        for action in data.get("actions", []):
+            cmd = action.get("action", {}).get("ActionParameters", {}).get("COMMAND_STRING", "")
+            if "convergent.py" in cmd or (repo_str and repo_str in cmd):
+                return True
+    except Exception:
+        try:
+            text = wflow_file.read_text(encoding="utf-8", errors="ignore")
+            return "convergent.py" in text or (bool(repo_str) and repo_str in text)
+        except OSError:
+            pass
+    return False
+
+
+def discover_quick_actions(services_dir: Path = SERVICES_DIR, repo: Optional[Path] = None) -> List[Path]:
+    if not services_dir.is_dir():
+        return []
+    return [
+        wf
+        for wf in sorted(services_dir.glob("*.workflow"))
+        if wf.is_dir() and is_convergent_workflow(wf, repo=repo)
+    ]
+
+
+def add_quick_action(
+    repo: Path,
+    key: Optional[str] = None,
+    name: Optional[str] = None,
+    services_dir: Path = SERVICES_DIR,
+    shortcuts_file: Path = SHORTCUTS_FILE,
+    input_fn: Callable[[str], str] = get_input,
+) -> Optional[Path]:
+    if not shortcuts_file.exists():
+        shortcuts = {}
+    else:
+        try:
+            with open(shortcuts_file, "r", encoding="utf-8") as f:
+                shortcuts = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            shortcuts = {}
+
+    shortcut_key, shortcut = pick_shortcut(shortcuts, key, input_fn=input_fn)
+    service_name = name or f"Convergent: {shortcut['title']}"
+
+    service_path = services_dir / f"{service_name}.workflow"
+    if service_path.exists():
+        answer = input_fn(f"\n[bold yellow]'{service_name}' already exists. Replace it? (y/n):[/bold yellow] ").lower()
+        if answer != "y":
+            console.print("[yellow]Cancelled.[/yellow]")
+            return None
+
+    write_workflow(service_path, service_name, str(repo), shortcut_key)
+    register_service()
+
+    console.print(f"\n[bold green]Successfully installed Quick Action![/bold green]")
+    console.print(f"Location: [dim]{service_path}[/dim]")
+    console.print(f"Shortcut key: [[bold cyan]{shortcut_key}[/bold cyan]] {shortcut['title']}")
+    console.print(f"\n[bold yellow]How to use:[/bold yellow]")
+    console.print(f"  In Finder, right-click file(s) or folder(s) → [bold white]{service_name}[/bold white] (or under 'Quick Actions')")
+    console.print(f"\n[bold yellow]To remove later:[/bold yellow]")
+    console.print("  Run `make quick-action` and choose [bold white]-[/bold white]")
+    return service_path
+
+
+def delete_quick_action(
+    services_dir: Path = SERVICES_DIR,
+    repo: Optional[Path] = None,
+    input_fn: Callable[[str], str] = get_input,
+) -> Optional[Path]:
+    workflows = discover_quick_actions(services_dir=services_dir, repo=repo)
+    if not workflows:
+        console.print(f"\n[yellow]No Convergent Quick Actions found in {services_dir}.[/yellow]")
+        return None
+
+    console.print("\n[bold yellow]Installed Quick Actions:[/bold yellow]")
+    for idx, wf in enumerate(workflows, start=1):
+        console.print(f" [bold cyan]{idx}.[/bold cyan] {wf.stem}")
+    console.print(" [bold white]C.[/bold white] Cancel")
+
+    choice = input_fn("\nSelect # to delete (or 'C' to cancel): ").strip()
+    if not choice or choice.lower() == "c":
+        console.print("[dim]Cancelled.[/dim]")
+        return None
+
+    try:
+        idx = int(choice) - 1
+    except ValueError:
+        console.print("[bold red]Invalid selection.[/bold red]")
+        return None
+
+    if not (0 <= idx < len(workflows)):
+        console.print("[bold red]Invalid selection.[/bold red]")
+        return None
+
+    target = workflows[idx]
+    shutil.rmtree(target)
+    register_service()
+    console.print(f"\n[bold green]Deleted Quick Action: {target.stem}[/bold green]")
+    return target
+
+
+def interactive_menu(
+    repo: Path,
+    services_dir: Path = SERVICES_DIR,
+    shortcuts_file: Path = SHORTCUTS_FILE,
+    char_fn: Callable[[str], str] = get_char,
+    input_fn: Callable[[str], str] = get_input,
+) -> None:
+    console.print("\n[bold yellow]Finder Quick Actions[/bold yellow]")
+    console.print(" [bold white]+.[/bold white] Add Quick Action")
+    console.print(" [bold white]-.[/bold white] Delete Quick Action")
+    console.print(" [bold white]Q.[/bold white] Quit")
+
+    choice = char_fn("\nSelect Option: ").strip().lower()
+    console.print()
+    if choice == "+":
+        add_quick_action(repo=repo, services_dir=services_dir, shortcuts_file=shortcuts_file, input_fn=input_fn)
+    elif choice == "-":
+        delete_quick_action(services_dir=services_dir, repo=repo, input_fn=input_fn)
+    elif choice == "q" or not choice:
+        return
+    else:
+        console.print("[dim]Invalid choice.[/dim]")
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Install a Finder Quick Action for a Convergent shortcut.")
+    parser = argparse.ArgumentParser(description="Add or delete Finder Quick Actions for Convergent shortcuts.")
     parser.add_argument("--repo", required=True, help="Absolute path to Convergent repository")
     parser.add_argument("--key", help="Shortcut key symbol (e.g. S). Prompts if omitted.")
     parser.add_argument("--name", help="Quick Action menu label. Defaults to 'Convergent: <shortcut title>'.")
@@ -165,28 +301,11 @@ def main():
         console.print(f"[bold red]Error: convergent.py not found in {repo}[/bold red]")
         sys.exit(1)
 
-    shortcuts = load_shortcuts()
-    shortcut_key, shortcut = pick_shortcut(shortcuts, args.key)
-    service_name = args.name or f"Convergent: {shortcut['title']}"
+    if args.key or args.name:
+        add_quick_action(repo=repo, key=args.key, name=args.name)
+    else:
+        interactive_menu(repo=repo)
 
-    service_path = SERVICES_DIR / f"{service_name}.workflow"
-    if service_path.exists():
-        answer = get_input(f"\n[bold yellow]'{service_name}' already exists. Replace it? (y/n):[/bold yellow] ").lower()
-        if answer != "y":
-            console.print("[yellow]Cancelled.[/yellow]")
-            sys.exit(0)
-
-    write_workflow(service_path, service_name, str(repo), shortcut_key)
-    register_service()
-
-    console.print(f"\n[bold green]Successfully installed Quick Action![/bold green]")
-    console.print(f"Location: [dim]{service_path}[/dim]")
-    console.print(f"Shortcut key: [[bold cyan]{shortcut_key}[/bold cyan]] {shortcut['title']}")
-    console.print(f"\n[bold yellow]How to use:[/bold yellow]")
-    console.print(f"  In Finder, right-click file(s) or folder(s) → [bold white]{service_name}[/bold white] (or under 'Quick Actions')")
-    console.print(f"\n[bold yellow]To remove:[/bold yellow]")
-    console.print(f"  rm -rf '{service_path}'")
-    console.print("  /System/Library/CoreServices/pbs -update && killall Finder")
 
 if __name__ == "__main__":
     main()
