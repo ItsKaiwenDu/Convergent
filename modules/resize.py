@@ -11,7 +11,7 @@ from customs.run_command import run_command, send_to_trash
 from customs.file_process import prompt_move_files, is_ignored_system_file
 from customs.console import prompt_strip_metadata, prompt_video_fps, prompt_destination, flush_stdin, clean_paths
 from customs.check_deps import ensure_dependencies
-from customs.hwaccel import get_video_encoder
+from customs.hwaccel import get_video_encoder, get_hwaccel_cmd_parts
 
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tif", ".tiff", ".bmp", ".gif"}
@@ -341,14 +341,16 @@ def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="a
         if not encoder:
             encoder = "libx264"
             extra_flags = ["-pix_fmt", "yuv420p"]
-        cmd = ["ffmpeg", "-i", str(f)]
-        if filters:
-            cmd += ["-vf", ",".join(filters)]
+        pre_input_flags, extra_vf_filters, post_flags = get_hwaccel_cmd_parts(encoder, extra_flags)
+        all_filters = filters + extra_vf_filters
+        cmd = ["ffmpeg"] + pre_input_flags + ["-i", str(f)]
+        if all_filters:
+            cmd += ["-vf", ",".join(all_filters)]
         if fps:
             cmd += ["-r", str(fps)]
         if strip_metadata:
             cmd += ["-map_metadata", "-1"]
-        cmd += ["-c:v", encoder] + extra_flags + ["-c:a", "copy", "-y", "-loglevel", "error", str(actual_output)]
+        cmd += ["-c:v", encoder] + post_flags + ["-c:a", "copy", "-y", "-loglevel", "error", str(actual_output)]
         success, error = run_command(cmd)
 
         if not success and encoder != "libx264" and video_ext != "WEBM":

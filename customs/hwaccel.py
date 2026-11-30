@@ -52,7 +52,7 @@ def detect_capabilities(force_refresh=False):
             capabilities["nvenc"] = True
         if "h264_qsv" in encoders_output:
             capabilities["qsv"] = True
-        if "h264_vaapi" in encoders_output:
+        if "h264_vaapi" in encoders_output and Path("/dev/dri/renderD128").exists():
             capabilities["vaapi"] = True
 
     except Exception:
@@ -74,7 +74,7 @@ def get_video_encoder(target_ext, mode="auto"):
     based on system hardware acceleration capabilities and user mode choice.
 
     - target_ext: e.g. "MP4", "MOV", "MKV", "WEBM"
-    - mode: "auto", "videotoolbox", "nvenc", "qsv", "none"
+    - mode: "auto", "videotoolbox", "nvenc", "qsv", "vaapi", "none"
     """
     ext = target_ext.upper()
     mode = (mode or "auto").lower()
@@ -92,17 +92,30 @@ def get_video_encoder(target_ext, mode="auto"):
     use_vt = (mode == "videotoolbox") or (mode == "auto" and caps.get("videotoolbox"))
     use_nvenc = (mode == "nvenc") or (mode == "auto" and not use_vt and caps.get("nvenc"))
     use_qsv = (mode == "qsv") or (mode == "auto" and not use_vt and not use_nvenc and caps.get("qsv"))
+    use_vaapi = (mode == "vaapi") or (mode == "auto" and not use_vt and not use_nvenc and not use_qsv and caps.get("vaapi"))
 
     if use_vt:
         if ext in ("MP4", "MOV", "MKV"):
             return (
                 "h264_videotoolbox",
-                ["-allow_sw", "1", "-b:v", "8M", "-pix_fmt", "yuv420p"],
+                ["-allow_sw", "1", "-q:v", "65", "-pix_fmt", "yuv420p"],
                 "⚡ videotoolbox",
             )
     elif use_nvenc:
         return ("h264_nvenc", ["-pix_fmt", "yuv420p"], "⚡ nvenc")
     elif use_qsv:
         return ("h264_qsv", ["-pix_fmt", "yuv420p"], "⚡ qsv")
+    elif use_vaapi:
+        return ("h264_vaapi", [], "⚡ vaapi")
 
     return ("libx264", ["-pix_fmt", "yuv420p"], "🐢 libx264")
+
+
+def get_hwaccel_cmd_parts(encoder, extra_flags):
+    """
+    Splits hardware-encoder flags into (pre_input_flags, extra_vf_filters, post_flags)
+    so pre-input options like -vaapi_device precede -i and filters merge cleanly.
+    """
+    if encoder == "h264_vaapi":
+        return (["-vaapi_device", "/dev/dri/renderD128"], ["format=nv12", "hwupload"], list(extra_flags or []))
+    return ([], [], list(extra_flags or []))
