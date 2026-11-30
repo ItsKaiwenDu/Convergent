@@ -40,20 +40,21 @@ from customs.run_command import run_command
 from customs.console import (
     console, set_stderr_mode, get_input, get_char, get_choice,
     prompt_fps, prompt_bitrate, prompt_strip_metadata,
-    clean_paths, flush_stdin, prompt_paths, prompt_destination
+    clean_paths, flush_stdin, prompt_paths as _console_prompt_paths, prompt_destination
 )
 
 def clear_screen():
     os.system('cls' if os.name == 'nt' else 'clear')
 
 def prompt_paths(action: str, allow_folders: bool = True):
-    target_type = "file or folder" if allow_folders else "file"
-    console.print(f"\n[bold yellow]Enter {target_type} path(s) to {action}:[/bold yellow]")
-    console.print("[dim](Tip: You can either paste or drag and drop here)[/dim]")
-    flush_stdin()
-    paths = clean_paths(get_input("Path: "))
-    flush_stdin()
-    return paths
+    return _console_prompt_paths(
+        action,
+        allow_folders=allow_folders,
+        console_obj=console,
+        get_input_func=get_input,
+        flush_stdin_func=flush_stdin,
+        clean_paths_func=clean_paths,
+    )
 
 
 class Converter:
@@ -341,52 +342,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def handle_combine(conv, paths, console, get_char, get_choice, get_input):
-    pdf_files = []
-    mp4_files = []
-    mp3_files = []
-    gif_files = []
-    docx_files = []
-    pptx_files = []
-    txt_files = []
-    video_exts = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
-    for p in paths:
-        path_obj = Path(os.path.expanduser(p))
-        if path_obj.is_file():
-            if is_ignored_system_file(path_obj):
-                continue
-            suffix = path_obj.suffix.lower()
-            if suffix == ".pdf":
-                pdf_files.append(path_obj)
-            elif suffix in video_exts:
-                mp4_files.append(path_obj)
-            elif suffix == ".mp3":
-                mp3_files.append(path_obj)
-            elif suffix == ".gif":
-                gif_files.append(path_obj)
-            elif suffix == ".docx":
-                docx_files.append(path_obj)
-            elif suffix == ".pptx":
-                pptx_files.append(path_obj)
-            elif suffix == ".txt":
-                txt_files.append(path_obj)
-        elif path_obj.is_dir():
-            pdf_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pdf"])
-            mp4_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in video_exts])
-            mp3_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".mp3"])
-            gif_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".gif"])
-            docx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".docx"])
-            pptx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pptx"])
-            txt_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".txt"])
+    buckets = combine.categorize_combine_paths(paths)
     
     combine_type = None
-    available_types = []
-    if pdf_files: available_types.append(('pdf', 'PDF files'))
-    if mp4_files: available_types.append(('mp4', 'Video files'))
-    if mp3_files: available_types.append(('mp3', 'MP3 files'))
-    if gif_files: available_types.append(('gif', 'GIF files'))
-    if docx_files: available_types.append(('docx', 'DOCX files'))
-    if pptx_files: available_types.append(('pptx', 'PPTX files'))
-    if txt_files: available_types.append(('txt', 'TXT files'))
+    available_types = [
+        (t_code, t_label)
+        for t_code, t_label, _ in combine.COMBINE_TYPE_DEFS
+        if buckets.get(t_code)
+    ]
     
     if len(available_types) > 1:
         console.print("\n[bold yellow]Found multiple file types. What do you want to combine?[/bold yellow]")
@@ -408,25 +371,26 @@ def handle_combine(conv, paths, console, get_char, get_choice, get_input):
         combine_type = available_types[0][0]
     else:
         return False
-    
+
+    selected_paths = [str(f) for f in buckets[combine_type]]
     out_path = None
     if combine_type == 'pdf':
-        out_path = conv.combine_pdfs(paths)
+        out_path = conv.combine_pdfs(selected_paths)
     elif combine_type == 'mp4':
-        out_path = conv.combine_videos(paths)
+        out_path = conv.combine_videos(selected_paths)
     elif combine_type == 'mp3':
-        out_path = conv.combine_audios(paths)
+        out_path = conv.combine_audios(selected_paths)
     elif combine_type == 'gif':
-        out_path = conv.combine_gifs(paths)
+        out_path = conv.combine_gifs(selected_paths)
     elif combine_type == 'docx':
-        out_path = conv.combine_docx(paths)
+        out_path = conv.combine_docx(selected_paths)
     elif combine_type == 'pptx':
-        out_path = conv.combine_pptx(paths)
+        out_path = conv.combine_pptx(selected_paths)
     elif combine_type == 'txt':
-        out_path = conv.combine_txt(paths)
+        out_path = conv.combine_txt(selected_paths)
     
     if out_path:
-        prompt_move_files(console, get_char, get_input, [out_path], original_files=paths)
+        prompt_move_files(console, get_char, get_input, [out_path], original_files=selected_paths)
         return True
     else:
         get_char("\nPress any key to continue...")

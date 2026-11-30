@@ -190,37 +190,99 @@ def _resolve_interactive_combine_dest(output_path, base_dir, default_filename, e
         return dest_dir_path / chosen_name
     return base_dir / chosen_name
 
-def combine_pdfs(paths, output_path=None, interactive=True):
+COMBINE_TYPE_DEFS = (
+    ("pdf", "PDF files", {".pdf"}),
+    ("mp4", "Video files", {".mp4", ".mov", ".mkv", ".avi", ".webm"}),
+    ("mp3", "Audio files", {".mp3", ".wav", ".aac", ".flac", ".m4a", ".ogg"}),
+    ("gif", "GIF files", {".gif"}),
+    ("docx", "DOCX files", {".docx"}),
+    ("pptx", "PPTX files", {".pptx"}),
+    ("txt", "TXT files", {".txt"}),
+)
+
+_COMBINE_EXT_TO_TYPE = {
+    ext: type_code
+    for type_code, _, exts in COMBINE_TYPE_DEFS
+    for ext in exts
+}
+
+
+def categorize_combine_paths(paths):
+    """Single-pass scan categorizing files and directories into combine type buckets."""
+    buckets = {type_code: [] for type_code, _, _ in COMBINE_TYPE_DEFS}
+    for p in paths:
+        path_obj = Path(os.path.expanduser(p))
+        if path_obj.is_file():
+            if is_ignored_system_file(path_obj):
+                continue
+            type_code = _COMBINE_EXT_TO_TYPE.get(path_obj.suffix.lower())
+            if type_code is not None:
+                buckets[type_code].append(path_obj)
+        elif path_obj.is_dir():
+            for item in path_obj.iterdir():
+                if item.is_file() and not is_ignored_system_file(item):
+                    type_code = _COMBINE_EXT_TO_TYPE.get(item.suffix.lower())
+                    if type_code is not None:
+                        buckets[type_code].append(item)
+    return buckets
+
+
+def _collect_combine_files(paths, valid_exts, label, interactive=True):
+    """Collect and validate files of matching extensions from file or directory paths."""
     if isinstance(paths, str):
         paths = [paths]
-    
-    pdf_files = []
-    
+
+    collected = []
+    single_dir = None
+
     if len(paths) == 1:
         path_obj = Path(os.path.expanduser(paths[0]))
         if path_obj.is_dir():
-            pdf_files = sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pdf"], key=natural_sort_key)
-            if not pdf_files:
+            single_dir = path_obj
+            collected = sorted(
+                [
+                    f for f in path_obj.iterdir()
+                    if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in valid_exts
+                ],
+                key=natural_sort_key,
+            )
+            if not collected:
                 if interactive:
-                    console.print("[bold red]No PDF files found in directory.[/bold red]")
-                return None
-            base_dir = path_obj
-        else:
-            pdf_files = [path_obj]
-            base_dir = path_obj.parent
-    else:
-        for p in paths:
-            path_obj = Path(os.path.expanduser(p))
-            if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() == ".pdf":
-                pdf_files.append(path_obj)
-            elif path_obj.is_dir():
-                pdf_files.extend(sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pdf"], key=natural_sort_key))
-        
-        if not pdf_files:
-            if interactive:
-                console.print("[bold red]No PDF files found in provided paths.[/bold red]")
-            return None
-        base_dir = pdf_files[0].parent
+                    console.print(f"[bold red]No {label} files found in directory.[/bold red]")
+                return [], None
+            return collected, single_dir
+        if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() in valid_exts:
+            return [path_obj], path_obj.parent
+        if interactive:
+            console.print(f"[bold red]No {label} files found in provided paths.[/bold red]")
+        return [], None
+
+    for p in paths:
+        path_obj = Path(os.path.expanduser(p))
+        if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() in valid_exts:
+            collected.append(path_obj)
+        elif path_obj.is_dir():
+            collected.extend(
+                sorted(
+                    [
+                        f for f in path_obj.iterdir()
+                        if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in valid_exts
+                    ],
+                    key=natural_sort_key,
+                )
+            )
+
+    if not collected:
+        if interactive:
+            console.print(f"[bold red]No {label} files found in provided paths.[/bold red]")
+        return [], None
+    return collected, collected[0].parent
+
+
+def combine_pdfs(paths, output_path=None, interactive=True):
+    pdf_files, base_dir = _collect_combine_files(paths, {".pdf"}, "PDF", interactive=interactive)
+    if not pdf_files:
+        return None
 
     if interactive:
         num_files = len(pdf_files)
@@ -342,37 +404,10 @@ def combine_pdfs(paths, output_path=None, interactive=True):
         return None
 
 def combine_videos(paths, output_path=None, interactive=True):
-    if isinstance(paths, str):
-        paths = [paths]
-    
     video_exts = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
-    video_files = []
-    
-    if len(paths) == 1:
-        path_obj = Path(os.path.expanduser(paths[0]))
-        if path_obj.is_dir():
-            video_files = sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in video_exts], key=natural_sort_key)
-            if not video_files:
-                if interactive:
-                    console.print("[bold red]No video files found in directory.[/bold red]")
-                return None
-            base_dir = path_obj
-        else:
-            video_files = [path_obj]
-            base_dir = path_obj.parent
-    else:
-        for p in paths:
-            path_obj = Path(os.path.expanduser(p))
-            if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() in video_exts:
-                video_files.append(path_obj)
-            elif path_obj.is_dir():
-                video_files.extend(sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in video_exts], key=natural_sort_key))
-        
-        if not video_files:
-            if interactive:
-                console.print("[bold red]No video files found in provided paths.[/bold red]")
-            return None
-        base_dir = video_files[0].parent
+    video_files, base_dir = _collect_combine_files(paths, video_exts, "video", interactive=interactive)
+    if not video_files:
+        return None
 
     out_ext = video_files[0].suffix.lower() if video_files else ".mp4"
 
@@ -468,7 +503,14 @@ def combine_videos(paths, output_path=None, interactive=True):
         input_args = []
         filter_chains = []
         concat_inputs = []
-        any_audio = any(has_audio_stream(vf) for vf in video_files)
+        audio_cache = {}
+
+        def _cached_has_audio(vf):
+            if vf not in audio_cache:
+                audio_cache[vf] = has_audio_stream(vf)
+            return audio_cache[vf]
+
+        any_audio = any(_cached_has_audio(vf) for vf in video_files)
 
         for idx, vf in enumerate(video_files):
             input_args.extend(["-i", str(vf.resolve())])
@@ -476,7 +518,7 @@ def combine_videos(paths, output_path=None, interactive=True):
                 f"[{idx}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v{idx}]"
             )
             if any_audio:
-                if has_audio_stream(vf):
+                if _cached_has_audio(vf):
                     filter_chains.append(f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo[a{idx}]")
                 else:
                     dur = get_media_duration(str(vf))
@@ -553,37 +595,10 @@ def combine_videos(paths, output_path=None, interactive=True):
         return None
 
 def combine_audios(paths, output_path=None, interactive=True):
-    if isinstance(paths, str):
-        paths = [paths]
-    
     audio_exts = {".mp3", ".wav", ".aac", ".flac", ".m4a", ".ogg"}
-    audio_files = []
-    
-    if len(paths) == 1:
-        path_obj = Path(os.path.expanduser(paths[0]))
-        if path_obj.is_dir():
-            audio_files = sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in audio_exts], key=natural_sort_key)
-            if not audio_files:
-                if interactive:
-                    console.print("[bold red]No audio files found in directory.[/bold red]")
-                return None
-            base_dir = path_obj
-        else:
-            audio_files = [path_obj]
-            base_dir = path_obj.parent
-    else:
-        for p in paths:
-            path_obj = Path(os.path.expanduser(p))
-            if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() in audio_exts:
-                audio_files.append(path_obj)
-            elif path_obj.is_dir():
-                audio_files.extend(sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() in audio_exts], key=natural_sort_key))
-        
-        if not audio_files:
-            if interactive:
-                console.print("[bold red]No audio files found in provided paths.[/bold red]")
-            return None
-        base_dir = audio_files[0].parent
+    audio_files, base_dir = _collect_combine_files(paths, audio_exts, "audio", interactive=interactive)
+    if not audio_files:
+        return None
 
     out_ext = audio_files[0].suffix.lower() if audio_files else ".mp3"
 
@@ -717,36 +732,9 @@ def combine_audios(paths, output_path=None, interactive=True):
         return None
 
 def combine_gifs(paths, output_path=None, interactive=True):
-    if isinstance(paths, str):
-        paths = [paths]
-    
-    gif_files = []
-    
-    if len(paths) == 1:
-        path_obj = Path(os.path.expanduser(paths[0]))
-        if path_obj.is_dir():
-            gif_files = sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".gif"], key=natural_sort_key)
-            if not gif_files:
-                if interactive:
-                    console.print("[bold red]No GIF files found in directory.[/bold red]")
-                return None
-            base_dir = path_obj
-        else:
-            gif_files = [path_obj]
-            base_dir = path_obj.parent
-    else:
-        for p in paths:
-            path_obj = Path(os.path.expanduser(p))
-            if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() == ".gif":
-                gif_files.append(path_obj)
-            elif path_obj.is_dir():
-                gif_files.extend(sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".gif"], key=natural_sort_key))
-        
-        if not gif_files:
-            if interactive:
-                console.print("[bold red]No GIF files found in provided paths.[/bold red]")
-            return None
-        base_dir = gif_files[0].parent
+    gif_files, base_dir = _collect_combine_files(paths, {".gif"}, "GIF", interactive=interactive)
+    if not gif_files:
+        return None
 
     if interactive:
         num_files = len(gif_files)
@@ -801,7 +789,7 @@ def combine_gifs(paths, output_path=None, interactive=True):
 
     tmp_dest = dest_path.parent / f".tmp_{uuid.uuid4().hex[:8]}_{dest_path.name}"
 
-    temp_txt_path = base_dir / f"temp_ffmpeg_concat_{uuid.uuid4().hex[:8]}.txt"
+    temp_txt_path = get_convergent_tmp_dir() / f"temp_ffmpeg_concat_{uuid.uuid4().hex[:8]}.txt"
     try:
         with open(temp_txt_path, "w", encoding="utf-8") as f:
             for gf in gif_files:
@@ -852,38 +840,9 @@ def combine_gifs(paths, output_path=None, interactive=True):
         return None
 
 def combine_office(paths, file_type, output_path=None, interactive=True):
-    import shutil
-    
-    if isinstance(paths, str):
-        paths = [paths]
-    
-    office_files = []
-    
-    if len(paths) == 1:
-        path_obj = Path(os.path.expanduser(paths[0]))
-        if path_obj.is_dir():
-            office_files = sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == f".{file_type}"], key=natural_sort_key)
-            if not office_files:
-                if interactive:
-                    console.print(f"[bold red]No {file_type.upper()} files found in directory.[/bold red]")
-                return None
-            base_dir = path_obj
-        else:
-            office_files = [path_obj]
-            base_dir = path_obj.parent
-    else:
-        for p in paths:
-            path_obj = Path(os.path.expanduser(p))
-            if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() == f".{file_type}":
-                office_files.append(path_obj)
-            elif path_obj.is_dir():
-                office_files.extend(sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == f".{file_type}"], key=natural_sort_key))
-        
-        if not office_files:
-            if interactive:
-                console.print(f"[bold red]No {file_type.upper()} files found in provided paths.[/bold red]")
-            return None
-        base_dir = office_files[0].parent
+    office_files, base_dir = _collect_combine_files(paths, {f".{file_type}"}, file_type.upper(), interactive=interactive)
+    if not office_files:
+        return None
 
     if interactive:
         num_files = len(office_files)
@@ -1035,36 +994,9 @@ def get_txt_line_count(path):
         return 0
 
 def combine_txt(paths, output_path=None, interactive=True):
-    if isinstance(paths, str):
-        paths = [paths]
-    
-    txt_files = []
-    
-    if len(paths) == 1:
-        path_obj = Path(os.path.expanduser(paths[0]))
-        if path_obj.is_dir():
-            txt_files = sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".txt"], key=natural_sort_key)
-            if not txt_files:
-                if interactive:
-                    console.print("[bold red]No TXT files found in directory.[/bold red]")
-                return None
-            base_dir = path_obj
-        else:
-            txt_files = [path_obj]
-            base_dir = path_obj.parent
-    else:
-        for p in paths:
-            path_obj = Path(os.path.expanduser(p))
-            if path_obj.is_file() and not is_ignored_system_file(path_obj) and path_obj.suffix.lower() == ".txt":
-                txt_files.append(path_obj)
-            elif path_obj.is_dir():
-                txt_files.extend(sorted([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".txt"], key=natural_sort_key))
-        
-        if not txt_files:
-            if interactive:
-                console.print("[bold red]No TXT files found in provided paths.[/bold red]")
-            return None
-        base_dir = txt_files[0].parent
+    txt_files, base_dir = _collect_combine_files(paths, {".txt"}, "TXT", interactive=interactive)
+    if not txt_files:
+        return None
 
     if interactive:
         num_files = len(txt_files)

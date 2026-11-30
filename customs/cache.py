@@ -42,7 +42,14 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 CREATE INDEX IF NOT EXISTS idx_src_path ON entries(src_path);
 CREATE INDEX IF NOT EXISTS idx_last_accessed ON entries(last_accessed_at);
+CREATE TABLE IF NOT EXISTS cache_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
 """
+
+_SCHEMA_VERSION = 1
+_STARTUP_PRUNE_INTERVAL_SECONDS = 86400.0
 
 
 def _blake2b_hex(data: bytes, digest_size: int = 16) -> str:
@@ -155,31 +162,44 @@ class CacheManager:
             self.conn.execute("PRAGMA journal_mode=WAL;")
         self.conn.executescript(_SCHEMA)
 
-        # Migration: Add out_size column if upgrading from older schema
         try:
-            self.conn.execute("ALTER TABLE entries ADD COLUMN out_size INTEGER;")
-            self.conn.commit()
+            version = self.conn.execute("PRAGMA user_version;").fetchone()[0]
         except Exception:
-            pass
+            version = 0
 
-        # Migration: Add last_accessed_at column if upgrading from older schema
-        try:
-            self.conn.execute("ALTER TABLE entries ADD COLUMN last_accessed_at REAL;")
+        if version < _SCHEMA_VERSION:
+            existing_cols = {
+                row[1]
+                for row in self.conn.execute("PRAGMA table_info(entries);").fetchall()
+            }
+            for col_name, col_type in (
+                ("out_size", "INTEGER"),
+                ("last_accessed_at", "REAL"),
+                ("out_hash", "TEXT"),
+            ):
+                if col_name not in existing_cols:
+                    try:
+                        self.conn.execute(f"ALTER TABLE entries ADD COLUMN {col_name} {col_type};")
+                    except Exception:
+                        pass
+            try:
+                self.conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION};")
+            except Exception:
+                pass
             self.conn.commit()
-        except Exception:
-            pass
 
+        # Opportunistic prune on startup (at most once per 24 hours)
         try:
-            self.conn.execute("ALTER TABLE entries ADD COLUMN out_hash TEXT;")
-            self.conn.commit()
-        except Exception:
-            pass
-
-        self.conn.commit()
-
-        # Opportunistic prune on startup (clean up expired & keep size bounded)
-        try:
-            self.prune()
+            now = time.time()
+            row = self.conn.execute("SELECT value FROM cache_meta WHERE key='last_pruned_at';").fetchone()
+            last_pruned = float(row[0]) if row else 0.0
+            if now - last_pruned >= _STARTUP_PRUNE_INTERVAL_SECONDS:
+                self.prune()
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO cache_meta (key, value) VALUES ('last_pruned_at', ?);",
+                    (str(now),),
+                )
+                self.conn.commit()
         except Exception:
             pass
 

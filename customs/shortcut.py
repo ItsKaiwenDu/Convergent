@@ -53,9 +53,9 @@ def get_menu_entries(conv):
         })
     entries.extend([
         {"key": "7", "label": "Compress:", "exts": "7z, rar, tar.(gz/bz2/xz), zip", "operation": "compress"},
-        {"key": "8", "label": "Decompress:", "exts": "7z, rar, tar.(gz/bz2/xz), zip", "operation": "decompress"},
+        {"key": "8", "label": "Decompress:", "exts": "7z, rar, tar.(gz/bz2/xz/zst), zip", "operation": "decompress"},
         {"key": "9", "label": "OCR:", "exts": "jpg, png, heic, webp, pdf", "operation": "ocr"},
-        {"key": "*", "label": "STT:", "exts": "mp3, wav, m4a, flac, mp4, mov", "operation": "stt"},
+        {"key": "*", "label": "STT:", "exts": "mp3, wav, m4a, flac, mp4, mov, avi, mkv, webm", "operation": "stt"},
     ])
     return entries
 
@@ -84,7 +84,7 @@ ALL_SUPPORTED_EXTENSIONS = {
     # Documents
     "docx", "htm", "html", "md", "pdf", "pptx", "rtf", "txt",
     # Archives
-    "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tbz2", "tar.xz", "txz", "zip"
+    "7z", "rar", "tar", "tar.gz", "tgz", "tar.bz2", "tbz2", "tar.xz", "txz", "tar.zst", "tzst", "zip"
 }
 
 def inspect_paths(paths):
@@ -95,7 +95,7 @@ def inspect_paths(paths):
     has_file = False
     has_dir = False
     extensions = set()
-    archive_suffixes = [".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz"]
+    archive_suffixes = [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".txz", ".tzst"]
 
     for p in paths:
         path_obj = Path(os.path.expanduser(p))
@@ -171,7 +171,7 @@ def get_applicable_menu_entries(conv, paths):
     combine_exts = {"docx", "gif", "mp3", "mp4", "pdf", "pptx", "txt"}
     split_exts = {"docx", "gif", "mp3", "mp4", "pdf", "pptx"}
     resize_exts = {"mp4", "mov", "jpg", "png", "heic", "pdf"}
-    archive_exts = {"7z", "rar", "tar.bz2", "tar.gz", "tar.xz", "zip", "tar", "tgz", "tbz2", "txz"}
+    archive_exts = {"7z", "rar", "tar.bz2", "tar.gz", "tar.xz", "tar.zst", "zip", "tar", "tgz", "tbz2", "txz", "tzst"}
     ocr_exts = {"jpg", "png", "heic", "webp", "pdf"}
     stt_exts = {"mp3", "wav", "m4a", "flac", "aac", "ogg", "mp4", "mov", "mkv", "webm", "avi"}
 
@@ -431,18 +431,6 @@ def add_shortcut(shortcuts, conv, console, get_char, get_input, flush_stdin, cle
                 console.print(" [dim]Invalid choice[/dim]")
                 time.sleep(0.5)
                 continue
-
-            if combine_type == "pdf":
-                console.print(f"\n[bold yellow]Add password protection? (y/n):[/bold yellow]", end=" ")
-                pw_choice = get_char().strip().lower()
-                console.print()
-                if pw_choice == 'y':
-                    while True:
-                        password = get_input("Enter password: ").strip()
-                        if password:
-                            break
-                        console.print("[dim]Password cannot be empty.[/dim]")
-                flush_stdin()
 
         elif entry["operation"] == "compress":
             target_fmt = prompt_compress_format(console, get_char)
@@ -1006,52 +994,17 @@ def _resolve_shortcut_paths(sc, paths, interactive, console, get_input, flush_st
     return paths
 
 def _run_combine_shortcut(conv, sc, paths, console, get_char, get_input, prompt_move_files, interactive=True):
-    pdf_files = []
-    mp4_files = []
-    mp3_files = []
-    gif_files = []
-    docx_files = []
-    pptx_files = []
-    txt_files = []
-    for p in paths:
-        path_obj = Path(os.path.expanduser(p))
-        if path_obj.is_file():
-            if is_ignored_system_file(path_obj):
-                continue
-            suffix = path_obj.suffix.lower()
-            if suffix == ".pdf":
-                pdf_files.append(path_obj)
-            elif suffix == ".mp4":
-                mp4_files.append(path_obj)
-            elif suffix == ".mp3":
-                mp3_files.append(path_obj)
-            elif suffix == ".gif":
-                gif_files.append(path_obj)
-            elif suffix == ".docx":
-                docx_files.append(path_obj)
-            elif suffix == ".pptx":
-                pptx_files.append(path_obj)
-            elif suffix == ".txt":
-                txt_files.append(path_obj)
-        elif path_obj.is_dir():
-            pdf_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pdf"])
-            mp4_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".mp4"])
-            mp3_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".mp3"])
-            gif_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".gif"])
-            docx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".docx"])
-            pptx_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".pptx"])
-            txt_files.extend([f for f in path_obj.iterdir() if f.is_file() and not is_ignored_system_file(f) and f.suffix.lower() == ".txt"])
+    from modules.combine import COMBINE_TYPE_DEFS, categorize_combine_paths
+
+    buckets = categorize_combine_paths(paths)
 
     combine_type = sc.get("combine_type", "auto")
     if combine_type == "auto":
-        available_types = []
-        if pdf_files: available_types.append(('pdf', 'PDF files'))
-        if mp4_files: available_types.append(('mp4', 'MP4 files'))
-        if mp3_files: available_types.append(('mp3', 'MP3 files'))
-        if gif_files: available_types.append(('gif', 'GIF files'))
-        if docx_files: available_types.append(('docx', 'DOCX files'))
-        if pptx_files: available_types.append(('pptx', 'PPTX files'))
-        if txt_files: available_types.append(('txt', 'TXT files'))
+        available_types = [
+            (t_code, t_label)
+            for t_code, t_label, _ in COMBINE_TYPE_DEFS
+            if buckets.get(t_code)
+        ]
         
         if len(available_types) > 1:
             if not interactive:
@@ -1072,31 +1025,32 @@ def _run_combine_shortcut(conv, sc, paths, console, get_char, get_input, prompt_
         elif len(available_types) == 1:
             combine_type = available_types[0][0]
         else:
-            console.print("[bold red]No PDF, MP4, MP3, GIF, DOCX, PPTX, or TXT files found to combine.[/bold red]")
+            console.print("[bold red]No PDF, Video, Audio, GIF, DOCX, PPTX, or TXT files found to combine.[/bold red]")
             if interactive:
                 get_char("\nPress any key to continue...")
             return False
 
+    selected_paths = [str(f) for f in buckets.get(combine_type, [])]
     if combine_type == 'pdf':
-        out_path = conv.combine_pdfs(paths, interactive=interactive)
+        out_path = conv.combine_pdfs(selected_paths, interactive=interactive)
     elif combine_type == 'mp4':
-        out_path = conv.combine_videos(paths, interactive=interactive)
+        out_path = conv.combine_videos(selected_paths, interactive=interactive)
     elif combine_type == 'mp3':
-        out_path = conv.combine_audios(paths, interactive=interactive)
+        out_path = conv.combine_audios(selected_paths, interactive=interactive)
     elif combine_type == 'gif':
-        out_path = conv.combine_gifs(paths, interactive=interactive)
+        out_path = conv.combine_gifs(selected_paths, interactive=interactive)
     elif combine_type == 'docx':
-        out_path = conv.combine_docx(paths, interactive=interactive)
+        out_path = conv.combine_docx(selected_paths, interactive=interactive)
     elif combine_type == 'pptx':
-        out_path = conv.combine_pptx(paths, interactive=interactive)
+        out_path = conv.combine_pptx(selected_paths, interactive=interactive)
     elif combine_type == 'txt':
-        out_path = conv.combine_txt(paths, interactive=interactive)
+        out_path = conv.combine_txt(selected_paths, interactive=interactive)
     else:
         out_path = None
 
     if out_path:
         if interactive and prompt_move_files:
-            prompt_move_files(console, get_char, get_input, [out_path], original_files=paths)
+            prompt_move_files(console, get_char, get_input, [out_path], original_files=selected_paths)
     else:
         if interactive:
             get_char("\nPress any key to continue...")
@@ -1269,7 +1223,7 @@ def run_shortcut(
         model = sc.get("model", "base")
         dest_dir = prompt_destination(console, get_input, flush_stdin, clean_paths) if interactive else None
         success_map = {}
-        converted = conv.process(["MP3", "WAV", "M4A", "FLAC", "AAC", "OGG", "MP4", "MOV", "MKV", "WEBM"], target_fmt, paths, stt=True, model=model, interactive=interactive, success_map=success_map, use_cache=use_cache, output_dir=dest_dir)
+        converted = conv.process(["MP3", "WAV", "M4A", "FLAC", "AAC", "OGG", "MP4", "MOV", "MKV", "WEBM", "AVI"], target_fmt, paths, stt=True, model=model, interactive=interactive, success_map=success_map, use_cache=use_cache, output_dir=dest_dir)
         if interactive and prompt_move_files:
             prompt_move_files(console, get_char, get_input, converted, original_files=list(success_map.values()))
         return True

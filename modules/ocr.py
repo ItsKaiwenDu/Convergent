@@ -1,3 +1,4 @@
+import os
 import re
 import sys
 import subprocess
@@ -42,7 +43,9 @@ def _convert_image_to_temp_png(source: Path) -> Path:
     Uses sips (macOS-native) with ImageMagick or FFmpeg as fallback.
     Returns Path of temporary PNG file (caller must delete it).
     """
-    tmp_png = Path(tempfile.mktemp(suffix="_ocr_tmp.png"))
+    fd, tmp_png_path = tempfile.mkstemp(suffix="_ocr_tmp.png")
+    os.close(fd)
+    tmp_png = Path(tmp_png_path)
     
     # Try sips first (macOS native, zero dependencies)
     if shutil.which("sips"):
@@ -78,6 +81,7 @@ def _convert_image_to_temp_png(source: Path) -> Path:
         if result.returncode == 0 and tmp_png.exists():
             return tmp_png
 
+    tmp_png.unlink(missing_ok=True)
     raise RuntimeError(
         f"Could not convert {source.suffix.upper()} to PNG for OCR. "
         "Ensure 'sips' (macOS), ImageMagick, or FFmpeg is installed."

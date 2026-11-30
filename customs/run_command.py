@@ -57,74 +57,8 @@ def terminate_active_processes(request_id: Optional[str] = None):
         except Exception:
             pass
 
-def run_command(cmd, cwd=None):
-    """
-    Unified command execution utility.
-    
-    Args:
-        cmd (list): The command to run as a list of strings.
-        cwd (str, optional): The working directory to run command in.
-        
-    Returns:
-        tuple: (success (bool), error_message (str))
-    """
-    if is_current_request_cancelled():
-        return False, "Operation cancelled."
-
-    req_id = CURRENT_REQUEST_ID.get()
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            errors="replace",
-            cwd=cwd,
-        )
-        with _PROCESSES_LOCK:
-            _ACTIVE_PROCESSES.add(proc)
-            if req_id:
-                _REQUEST_PROCESSES[req_id].add(proc)
-        try:
-            stdout, stderr = proc.communicate()
-        finally:
-            with _PROCESSES_LOCK:
-                _ACTIVE_PROCESSES.discard(proc)
-                if req_id and req_id in _REQUEST_PROCESSES:
-                    _REQUEST_PROCESSES[req_id].discard(proc)
-                    if not _REQUEST_PROCESSES[req_id]:
-                        _REQUEST_PROCESSES.pop(req_id, None)
-
-        if is_current_request_cancelled():
-            return False, "Operation cancelled."
-
-        LAST_COMMAND_STDERR.set(stderr.strip() if stderr else "")
-        LAST_COMMAND_STDOUT.set(stdout.strip() if stdout else "")
-
-        if proc.returncode == 0:
-            return True, ""
-        else:
-            err_msg = stderr.strip() or stdout.strip()
-            if proc.returncode < 0:
-                signal_desc = f"Process terminated by signal {-proc.returncode}"
-                err_msg = f"{signal_desc}: {err_msg}" if err_msg else signal_desc
-            elif not err_msg:
-                err_msg = f"Process exited with code {proc.returncode}"
-            if len(err_msg) > 1500:
-                err_msg = err_msg[-1500:]
-            return False, err_msg
-    except FileNotFoundError:
-        return False, f"Command not found: {cmd[0]}"
-    except Exception as e:
-        return False, str(e)
-
-
-def run_command_output(cmd, cwd=None) -> Tuple[int, str, str]:
-    """
-    Unified command execution utility returning (returncode, stdout, stderr).
-    Tracked by active processes registry and request context.
-    """
+def _execute_subprocess(cmd, cwd=None, timeout: Optional[float] = None) -> Tuple[int, str, str]:
+    """Runs a subprocess tracked in the active process registry with optional timeout."""
     if is_current_request_cancelled():
         return -1, "", "Operation cancelled."
 
@@ -144,7 +78,12 @@ def run_command_output(cmd, cwd=None) -> Tuple[int, str, str]:
             if req_id:
                 _REQUEST_PROCESSES[req_id].add(proc)
         try:
-            stdout, stderr = proc.communicate()
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                return -1, "", f"Command timed out after {timeout}s: {cmd[0]}"
         finally:
             with _PROCESSES_LOCK:
                 _ACTIVE_PROCESSES.discard(proc)
@@ -153,13 +92,51 @@ def run_command_output(cmd, cwd=None) -> Tuple[int, str, str]:
                     if not _REQUEST_PROCESSES[req_id]:
                         _REQUEST_PROCESSES.pop(req_id, None)
 
+        if is_current_request_cancelled():
+            return -1, "", "Operation cancelled."
+
         LAST_COMMAND_STDERR.set(stderr.strip() if stderr else "")
         LAST_COMMAND_STDOUT.set(stdout.strip() if stdout else "")
-        return proc.returncode, stdout, stderr
+        return proc.returncode, stdout or "", stderr or ""
     except FileNotFoundError:
         return 127, "", f"Command not found: {cmd[0]}"
     except Exception as e:
         return -1, "", str(e)
+
+
+def run_command(cmd, cwd=None, timeout: Optional[float] = None):
+    """
+    Unified command execution utility.
+    
+    Args:
+        cmd (list): The command to run as a list of strings.
+        cwd (str, optional): The working directory to run command in.
+        timeout (float, optional): Timeout in seconds before terminating the process.
+        
+    Returns:
+        tuple: (success (bool), error_message (str))
+    """
+    returncode, stdout, stderr = _execute_subprocess(cmd, cwd=cwd, timeout=timeout)
+    if returncode == 0:
+        return True, ""
+
+    err_msg = stderr.strip() or stdout.strip()
+    if returncode < 0 and returncode != -1:
+        signal_desc = f"Process terminated by signal {-returncode}"
+        err_msg = f"{signal_desc}: {err_msg}" if err_msg else signal_desc
+    elif not err_msg:
+        err_msg = f"Process exited with code {returncode}"
+    if len(err_msg) > 1500:
+        err_msg = err_msg[-1500:]
+    return False, err_msg
+
+
+def run_command_output(cmd, cwd=None, timeout: Optional[float] = None) -> Tuple[int, str, str]:
+    """
+    Unified command execution utility returning (returncode, stdout, stderr).
+    Tracked by active processes registry and request context.
+    """
+    return _execute_subprocess(cmd, cwd=cwd, timeout=timeout)
 
 
 def send_to_trash(path):

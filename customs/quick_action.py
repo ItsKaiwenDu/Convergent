@@ -255,7 +255,11 @@ def delete_quick_action(
         return None
 
     target = workflows[idx]
-    shutil.rmtree(target)
+    try:
+        shutil.rmtree(target)
+    except OSError as e:
+        console.print(f"[bold red]Failed to delete Quick Action '{target.stem}': {e}[/bold red]")
+        return None
     register_service()
     console.print(f"\n[bold green]Deleted Quick Action: {target.stem}[/bold green]")
     return target

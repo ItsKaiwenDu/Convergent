@@ -271,13 +271,17 @@ def flush_stdin():
             pass
 
 
-def prompt_paths(action: str, allow_folders: bool = True):
+def prompt_paths(action: str, allow_folders: bool = True, console_obj=None, get_input_func=None, flush_stdin_func=None, clean_paths_func=None):
+    con = console_obj or console
+    gi = get_input_func or get_input
+    fs = flush_stdin_func or flush_stdin
+    cp = clean_paths_func or clean_paths
     target_type = "file or folder" if allow_folders else "file"
-    console.print(f"\n[bold yellow]Enter {target_type} path(s) to {action}:[/bold yellow]")
-    console.print("[dim](Tip: You can either paste or drag and drop here)[/dim]")
-    flush_stdin()
-    paths = clean_paths(get_input("Path: "))
-    flush_stdin()
+    con.print(f"\n[bold yellow]Enter {target_type} path(s) to {action}:[/bold yellow]")
+    con.print("[dim](Tip: You can either paste or drag and drop here)[/dim]")
+    fs()
+    paths = cp(gi("Path: "))
+    fs()
     return paths
 
 

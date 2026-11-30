@@ -235,7 +235,9 @@ def extract_audio_for_stt(source: Path) -> Path:
     if not shutil.which("ffmpeg"):
         raise RuntimeError("FFmpeg is required for audio extraction. Install via: brew install ffmpeg")
 
-    temp_wav = Path(tempfile.mktemp(suffix="_convergent_stt_16k.wav"))
+    fd, tmp_wav_path = tempfile.mkstemp(suffix="_convergent_stt_16k.wav")
+    os.close(fd)
+    temp_wav = Path(tmp_wav_path)
     cmd = [
         "ffmpeg",
         "-i", str(source),
@@ -290,10 +292,12 @@ def convert_audio_to_text(
         )
 
     temp_wav = None
+    temp_out_dir = None
     temp_out_prefix = None
     try:
         temp_wav = extract_audio_for_stt(source)
-        temp_out_prefix = Path(tempfile.mktemp(prefix="convergent_stt_out_"))
+        temp_out_dir = Path(tempfile.mkdtemp(prefix="convergent_stt_out_"))
+        temp_out_prefix = temp_out_dir / "transcript"
 
         try:
             model_path = get_model_path(model_name=model, auto_download=False)
@@ -392,11 +396,5 @@ def convert_audio_to_text(
                 temp_wav.unlink()
             except Exception:
                 pass
-        if temp_out_prefix:
-            for ext in (".txt", ".srt", ".vtt", ".csv", ".json", ".wts"):
-                t_f = Path(f"{temp_out_prefix}{ext}")
-                if t_f.exists():
-                    try:
-                        t_f.unlink()
-                    except Exception:
-                        pass
+        if temp_out_dir and temp_out_dir.exists():
+            shutil.rmtree(temp_out_dir, ignore_errors=True)

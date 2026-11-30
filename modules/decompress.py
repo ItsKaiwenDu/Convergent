@@ -56,7 +56,7 @@ def decompress(path, output_dir=None, password=None):
         if password:
             cmd.extend(["-P", str(password)])
         cmd.extend([str(path_obj), "-d", str(output_dir)])
-    elif ext.endswith(".tar") or ext.endswith(".tar.gz") or ext.endswith(".tgz") or ext.endswith(".tar.bz2") or ext.endswith(".tbz2") or ext.endswith(".tar.xz") or ext.endswith(".txz"):
+    elif ext.endswith((".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst", ".tzst")):
         if not shutil.which("tar"):
             return False, "Required utility 'tar' is not installed on your system.", None
         if ext.endswith(".tar.gz") or ext.endswith(".tgz"):
@@ -65,6 +65,8 @@ def decompress(path, output_dir=None, password=None):
             cmd = ["tar", "-xjf", str(path_obj), "-C", str(output_dir)]
         elif ext.endswith(".tar.xz") or ext.endswith(".txz"):
             cmd = ["tar", "-xJf", str(path_obj), "-C", str(output_dir)]
+        elif ext.endswith(".tar.zst") or ext.endswith(".tzst"):
+            cmd = ["tar", "--zstd", "-xf", str(path_obj), "-C", str(output_dir)]
         else:
             cmd = ["tar", "-xf", str(path_obj), "-C", str(output_dir)]
     elif ext.endswith(".7z"):
@@ -172,11 +174,15 @@ def list_archive_members(path, password=None) -> Optional[List[Tuple[str, bool]]
         except Exception:
             return None
 
-    if ext.endswith((".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")):
+    if ext.endswith((".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst", ".tzst")):
         try:
             with tarfile.open(path_obj, "r:*") as tf:
                 return [(m.name, m.isdir()) for m in tf.getmembers()]
         except Exception:
+            if ext.endswith((".tar.zst", ".tzst")) and shutil.which("tar"):
+                code, stdout, _ = run_command_output(["tar", "--zstd", "-tf", str(path_obj)])
+                if code == 0:
+                    return [(line.rstrip("/"), line.endswith("/")) for line in stdout.splitlines() if line.strip()]
             return None
 
     pw_flag = f"-p{password}" if password else "-p-"

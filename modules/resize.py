@@ -1,4 +1,5 @@
 import os
+import json
 import time
 import uuid
 import shutil
@@ -98,52 +99,50 @@ def get_pdf_dimensions(path):
 
 def get_video_dimensions(path):
     """
-    Returns rotation-adjusted (width, height) of a video using ffprobe.
+    Returns rotation-adjusted (width, height) of a video using a single ffprobe call.
     """
     if not shutil.which("ffprobe"):
         raise RuntimeError("FFmpeg ('ffprobe') is not installed or not in PATH. Please install it with 'brew install ffmpeg'.")
     try:
-        cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "default=noprint_wrappers=1:nokey=1", str(path)]
+        cmd = [
+            "ffprobe",
+            "-v", "error",
+            "-select_streams", "v:0",
+            "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation",
+            "-of", "json",
+            str(path),
+        ]
         result = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, text=True, check=True, errors="replace")
-        lines = result.stdout.strip().splitlines()
-        if len(lines) >= 2:
-            w = int(lines[0])
-            h = int(lines[1])
-            
-            # Check rotation tag
-            rot_cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_tags=rotate", "-of", "default=noprint_wrappers=1:nokey=1", str(path)]
-            rot_result = subprocess.run(rot_cmd, capture_output=True, stdin=subprocess.DEVNULL, text=True)
-            rotation = 0
-            if rot_result.returncode == 0 and rot_result.stdout.strip():
-                for line in rot_result.stdout.splitlines():
-                    line = line.strip()
-                    if line:
-                        try:
-                            rotation = int(float(line))
-                            if rotation != 0:
-                                break
-                        except ValueError:
-                            pass
-            
-            # Check displaymatrix side data rotation
-            if rotation == 0:
-                side_cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation", "-of", "default=noprint_wrappers=1:nokey=1", str(path)]
-                side_result = subprocess.run(side_cmd, capture_output=True, stdin=subprocess.DEVNULL, text=True)
-                if side_result.returncode == 0 and side_result.stdout.strip():
-                    for line in side_result.stdout.splitlines():
-                        line = line.strip()
-                        if line:
-                            try:
-                                rotation = int(float(line))
-                                if rotation != 0:
-                                    break
-                            except ValueError:
-                                pass
-            
-            if rotation % 360 in (90, 270):
-                w, h = h, w
-            return w, h
-    except:
+        data = json.loads(result.stdout or "{}")
+        streams = data.get("streams") or []
+        if not streams:
+            return None, None
+        stream = streams[0]
+        w = int(stream["width"])
+        h = int(stream["height"])
+
+        rotation = 0
+        tags = stream.get("tags") or {}
+        if tags.get("rotate") is not None:
+            try:
+                rotation = int(float(tags["rotate"]))
+            except (ValueError, TypeError):
+                pass
+
+        if rotation == 0:
+            for side in stream.get("side_data_list") or []:
+                if side.get("rotation") is not None:
+                    try:
+                        rotation = int(float(side["rotation"]))
+                        if rotation != 0:
+                            break
+                    except (ValueError, TypeError):
+                        pass
+
+        if rotation % 360 in (90, 270):
+            w, h = h, w
+        return w, h
+    except Exception:
         pass
     return None, None
 
@@ -214,7 +213,7 @@ def calculate_crop_and_scale(w, h, method, scale_val, target_aspect):
 
     return w_crop, h_crop, w_final, h_final
 
-def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="auto", strip_metadata=False, output_path=None, dpi=None, in_place_unchanged=False):
+def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="auto", strip_metadata=False, output_path=None, dpi=None, in_place_unchanged=False, cached_dims=None):
     """
     Resizes/crops a single file (image, video, or PDF) and saves it with a '_resized' suffix.
     """
@@ -250,7 +249,9 @@ def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="a
         )
     
     try:
-        if is_video:
+        if cached_dims and len(cached_dims) == 2 and cached_dims[0] and cached_dims[1]:
+            w, h = cached_dims
+        elif is_video:
             w, h = get_video_dimensions(f)
         elif is_pdf:
             w, h = get_pdf_dimensions(f)
@@ -493,6 +494,7 @@ def resize_media(paths, conv, console, get_char, get_input):
         return []
 
     console.print("\n[bold yellow]Files to Resize:[/bold yellow]")
+    dim_cache = {}
     for idx, f in enumerate(files, 1):
         try:
             if f.suffix.lower() in VIDEO_EXTS:
@@ -503,6 +505,8 @@ def resize_media(paths, conv, console, get_char, get_input):
                 w, h = get_image_dimensions(f)
         except RuntimeError:
             w, h = None, None
+        if w and h:
+            dim_cache[f] = (w, h)
         dim_str = f"({w}x{h})" if w and h else "(unknown dimensions)"
         console.print(f" [bold cyan]{idx}.[/bold cyan] {f.name} [dim]{dim_str}[/dim]")
 
@@ -677,6 +681,7 @@ def resize_media(paths, conv, console, get_char, get_input):
                         strip_metadata=strip_metadata,
                         output_path=out_dir_path,
                         in_place_unchanged=True,
+                        cached_dims=dim_cache.get(f),
                     ): f
                     for f in files
                 }
@@ -703,6 +708,7 @@ def resize_media(paths, conv, console, get_char, get_input):
                 strip_metadata=strip_metadata,
                 output_path=out_dir_path,
                 in_place_unchanged=True,
+                cached_dims=dim_cache.get(f),
             )
             if success:
                 success_count += 1
