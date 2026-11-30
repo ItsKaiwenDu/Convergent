@@ -48,12 +48,12 @@ def uninstall_convergent(
         print("No local Convergent cache, shortcuts, or temp data found.")
         removed, errors = [], []
 
-    print("\nNext steps to finish uninstalling Convergent:")
-    print("  1. Delete the Convergent folder itself from outside the repository:")
-    print(f'     cd .. && rm -rf "{repo_dir}"')
-    print("  2. (Optional) Uninstall Python packages installed by Convergent if unused elsewhere:")
-    print("     python3 -m pip uninstall -y rich mcp")
-    print("  3. System tools (ffmpeg, imagemagick, etc.) were left untouched.")
+    print("\nNow run the following commands:")
+    print("cd ..")
+    print(f'rm -rf "{repo_dir}"')
+    print("\n(Optional) Uninstall Python packages installed by Convergent:")
+    print("python3 -m pip uninstall -y rich mcp")
+    print('\nNote: Homebrew packages like FFmpeg are not affected. Do "brew uninstall <package_name>" to uninstall.')
     return removed, errors
 
 

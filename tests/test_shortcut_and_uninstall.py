@@ -148,8 +148,10 @@ class TestDesktopShortcutAndQuickActionAndUninstall(unittest.TestCase):
         self.assertFalse((self.home / ".convergent_cache.sqlite").exists())
         self.assertFalse((self.home / ".convergent_launchers.json").exists())
         self.assertFalse((custom_dir / "CustomConv.command").exists())
-        self.assertIn(f'cd .. && rm -rf "{self.repo.resolve()}"', out)
+        self.assertIn("Now run the following commands:\ncd ..\n", out)
+        self.assertIn(f'rm -rf "{self.repo.resolve()}"', out)
         self.assertIn("pip uninstall -y rich mcp", out)
+        self.assertIn('brew uninstall <package_name>', out)
 
 
 if __name__ == "__main__":
