@@ -7,7 +7,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from Convergent import build_parser, Converter
+from convergent import build_parser, Converter
 
 
 class TestCLIFlags(unittest.TestCase):
@@ -114,16 +114,16 @@ class TestCLIFlags(unittest.TestCase):
 
     def test_resume_reuses_saved_settings(self):
         import tempfile
-        from Convergent import main
+        from convergent import main
         from customs.file_process import retry_options
         with tempfile.TemporaryDirectory() as folder:
             src = Path(folder) / "recording.wav"
             src.touch()
             saved = dict(paths=[str(src)], source_formats=["WAV"], target_format="TXT",
                          stt=True, model="turbo", language="zh", hwaccel="none", dpi=150)
-            with patch("sys.argv", ["Convergent.py", "--resume"]), \
-                 patch("Convergent.load_failed_run", return_value=saved), \
-                 patch("Convergent.Converter.process", return_value=[src.with_suffix(".txt")]) as process:
+            with patch("sys.argv", ["convergent.py", "--resume"]), \
+                 patch("convergent.load_failed_run", return_value=saved), \
+                 patch("convergent.Converter.process", return_value=[src.with_suffix(".txt")]) as process:
                 with self.assertRaises(SystemExit) as result:
                     main()
             self.assertEqual(result.exception.code, 0)
@@ -139,12 +139,12 @@ class TestCLIFlags(unittest.TestCase):
         self.assertFalse(hasattr(self.conv, "convert_ntb"))
 
     def test_interactive_mode_exits_cleanly_without_tty(self):
-        from Convergent import main
-        with patch("sys.argv", ["Convergent.py"]), \
+        from convergent import main
+        with patch("sys.argv", ["convergent.py"]), \
              patch("sys.stdin.isatty", return_value=False), \
-             patch("Convergent.clear_screen"), \
-             patch("Convergent.flush_stdin"), \
-             patch("Convergent.get_input", return_value=""):
+             patch("convergent.clear_screen"), \
+             patch("convergent.flush_stdin"), \
+             patch("convergent.get_input", return_value=""):
             with self.assertRaises(SystemExit) as result:
                 main()
         self.assertEqual(result.exception.code, 1)

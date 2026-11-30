@@ -4,7 +4,7 @@
 
 # Configuration
 PYTHON = python3
-SCRIPT = Convergent.py
+SCRIPT = convergent.py
 
 .PHONY: help setup setup-mcp update start check test shortcut quick-action mcp mcp-config clean cache cache-clear
 

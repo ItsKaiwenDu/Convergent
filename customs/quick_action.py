@@ -31,7 +31,7 @@ def build_shell_command(convergent_dir: str, shortcut_key: str) -> str:
         '{\n'
         '  echo "#!/bin/bash"\n'
         '  echo "cd \\"$CONVERGENT_DIR\\" || exit 1"\n'
-        '  printf "python3 Convergent.py --shortcut %s --path" "$SHORTCUT_KEY"\n'
+        '  printf "python3 convergent.py --shortcut %s --path" "$SHORTCUT_KEY"\n'
         '  for f in "$@"; do\n'
         '    printf " %q" "$f"\n'
         '  done\n'
@@ -161,8 +161,8 @@ def main():
         sys.exit(1)
 
     repo = Path(args.repo).resolve()
-    if not (repo / "Convergent.py").exists():
-        console.print(f"[bold red]Error: Convergent.py not found in {repo}[/bold red]")
+    if not (repo / "convergent.py").exists():
+        console.print(f"[bold red]Error: convergent.py not found in {repo}[/bold red]")
         sys.exit(1)
 
     shortcuts = load_shortcuts()

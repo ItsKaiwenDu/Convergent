@@ -11,14 +11,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from Convergent import Converter, prompt_paths
+from convergent import Converter, prompt_paths
 from customs import shortcut
 from modules import combine
 
 
 class TestCLIFlow(unittest.TestCase):
     def setUp(self):
-        for target in ("Convergent.ensure_dependencies", "modules.resize.ensure_dependencies"):
+        for target in ("convergent.ensure_dependencies", "modules.resize.ensure_dependencies"):
             dependency_patch = patch(target, return_value=True)
             dependency_patch.start()
             self.addCleanup(dependency_patch.stop)
@@ -194,7 +194,7 @@ class TestCLIFlow(unittest.TestCase):
         from unittest.mock import patch
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
 
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
@@ -205,15 +205,15 @@ class TestCLIFlow(unittest.TestCase):
         # Input unsupported file -> guardrail prompts retry -> enter 'q' to exit
         input_responses = [str(f), "q"]
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.clear_screen"), \
-             patch("Convergent.flush_stdin"), \
-             patch("Convergent.get_input", side_effect=input_responses), \
-             patch("Convergent.get_char"), \
+        with patch("convergent.console", test_console), \
+             patch("convergent.clear_screen"), \
+             patch("convergent.flush_stdin"), \
+             patch("convergent.get_input", side_effect=input_responses), \
+             patch("convergent.get_char"), \
              patch("customs.shortcut.load_shortcuts", return_value={}), \
-             patch("Convergent.load_failed_run", return_value=None), \
-             patch("sys.argv", ["Convergent.py"]):
-            Convergent.main()
+             patch("convergent.load_failed_run", return_value=None), \
+             patch("sys.argv", ["convergent.py"]):
+            convergent.main()
 
         output = out_io.getvalue()
         self.assertIn("Oops sorry! This file format (.xyz) is not supported.", output)
@@ -224,7 +224,7 @@ class TestCLIFlow(unittest.TestCase):
         from unittest.mock import patch
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
 
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
@@ -234,15 +234,15 @@ class TestCLIFlow(unittest.TestCase):
 
         input_responses = [str(empty_d), "q"]
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.clear_screen"), \
-             patch("Convergent.flush_stdin"), \
-             patch("Convergent.get_input", side_effect=input_responses), \
-             patch("Convergent.get_char"), \
+        with patch("convergent.console", test_console), \
+             patch("convergent.clear_screen"), \
+             patch("convergent.flush_stdin"), \
+             patch("convergent.get_input", side_effect=input_responses), \
+             patch("convergent.get_char"), \
              patch("customs.shortcut.load_shortcuts", return_value={}), \
-             patch("Convergent.load_failed_run", return_value=None), \
-             patch("sys.argv", ["Convergent.py"]):
-            Convergent.main()
+             patch("convergent.load_failed_run", return_value=None), \
+             patch("sys.argv", ["convergent.py"]):
+            convergent.main()
 
         output = out_io.getvalue()
         self.assertIn("Oops sorry! This folder is empty.", output)
@@ -253,7 +253,7 @@ class TestCLIFlow(unittest.TestCase):
         from unittest.mock import patch
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
 
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
@@ -264,15 +264,15 @@ class TestCLIFlow(unittest.TestCase):
 
         input_responses = [str(folder), "q"]
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.clear_screen"), \
-             patch("Convergent.flush_stdin"), \
-             patch("Convergent.get_input", side_effect=input_responses), \
-             patch("Convergent.get_char"), \
+        with patch("convergent.console", test_console), \
+             patch("convergent.clear_screen"), \
+             patch("convergent.flush_stdin"), \
+             patch("convergent.get_input", side_effect=input_responses), \
+             patch("convergent.get_char"), \
              patch("customs.shortcut.load_shortcuts", return_value={}), \
-             patch("Convergent.load_failed_run", return_value=None), \
-             patch("sys.argv", ["Convergent.py"]):
-            Convergent.main()
+             patch("convergent.load_failed_run", return_value=None), \
+             patch("sys.argv", ["convergent.py"]):
+            convergent.main()
 
         output = out_io.getvalue()
         self.assertIn("Oops sorry! No supported files found in this folder (.xyz).", output)
@@ -283,7 +283,7 @@ class TestCLIFlow(unittest.TestCase):
         from unittest.mock import patch
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
 
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
@@ -297,15 +297,15 @@ class TestCLIFlow(unittest.TestCase):
         input_responses = [str(bad_file), str(good_file), "q"]
         char_responses = ["b"]
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.clear_screen"), \
-             patch("Convergent.flush_stdin"), \
-             patch("Convergent.get_input", side_effect=input_responses), \
-             patch("Convergent.get_char", side_effect=char_responses), \
+        with patch("convergent.console", test_console), \
+             patch("convergent.clear_screen"), \
+             patch("convergent.flush_stdin"), \
+             patch("convergent.get_input", side_effect=input_responses), \
+             patch("convergent.get_char", side_effect=char_responses), \
              patch("customs.shortcut.load_shortcuts", return_value={}), \
-             patch("Convergent.load_failed_run", return_value=None), \
-             patch("sys.argv", ["Convergent.py"]):
-            Convergent.main()
+             patch("convergent.load_failed_run", return_value=None), \
+             patch("sys.argv", ["convergent.py"]):
+            convergent.main()
 
         output = out_io.getvalue()
         self.assertIn("Oops sorry! This file format (.xyz) is not supported.", output)
@@ -315,7 +315,7 @@ class TestCLIFlow(unittest.TestCase):
         from unittest.mock import patch
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
 
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
@@ -327,15 +327,15 @@ class TestCLIFlow(unittest.TestCase):
         input_responses = [str(f), "q"]
         char_responses = ["b"]
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.clear_screen"), \
-             patch("Convergent.flush_stdin"), \
-             patch("Convergent.get_input", side_effect=input_responses), \
-             patch("Convergent.get_char", side_effect=char_responses), \
+        with patch("convergent.console", test_console), \
+             patch("convergent.clear_screen"), \
+             patch("convergent.flush_stdin"), \
+             patch("convergent.get_input", side_effect=input_responses), \
+             patch("convergent.get_char", side_effect=char_responses), \
              patch("customs.shortcut.load_shortcuts", return_value={}), \
-             patch("Convergent.load_failed_run", return_value=None), \
-             patch("sys.argv", ["Convergent.py"]):
-            Convergent.main()
+             patch("convergent.load_failed_run", return_value=None), \
+             patch("sys.argv", ["convergent.py"]):
+            convergent.main()
 
         output = out_io.getvalue()
         self.assertIn("Convergent", output)
@@ -359,7 +359,7 @@ class TestCLIFlow(unittest.TestCase):
         from unittest.mock import patch
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
 
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
@@ -370,15 +370,15 @@ class TestCLIFlow(unittest.TestCase):
         input_responses = [str(f), "q"]
         char_responses = ["b"]
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.clear_screen"), \
-             patch("Convergent.flush_stdin"), \
-             patch("Convergent.get_input", side_effect=input_responses), \
-             patch("Convergent.get_char", side_effect=char_responses), \
+        with patch("convergent.console", test_console), \
+             patch("convergent.clear_screen"), \
+             patch("convergent.flush_stdin"), \
+             patch("convergent.get_input", side_effect=input_responses), \
+             patch("convergent.get_char", side_effect=char_responses), \
              patch("customs.shortcut.load_shortcuts", return_value={}), \
-             patch("Convergent.load_failed_run", return_value=None), \
-             patch("sys.argv", ["Convergent.py"]):
-            Convergent.main()
+             patch("convergent.load_failed_run", return_value=None), \
+             patch("sys.argv", ["convergent.py"]):
+            convergent.main()
 
         output = out_io.getvalue()
         self.assertIn("Detected: Banner.png", output)
@@ -393,7 +393,7 @@ class TestCLIFlow(unittest.TestCase):
         from unittest.mock import patch, MagicMock
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
 
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
@@ -403,8 +403,8 @@ class TestCLIFlow(unittest.TestCase):
 
         # Test selecting '!' which corresponds to index 10 (TXT for Image)
         with patch.object(self.conv, "process", return_value=["test.txt"]) as mock_proc, \
-             patch("Convergent.prompt_move_files"):
-            status = Convergent.handle_convert(
+             patch("convergent.prompt_move_files"):
+            status = convergent.handle_convert(
                 self.conv, "2", [str(img_file)], test_console,
                 get_char=lambda prompt: "!",
                 get_choice=lambda prompt, choices=None: "!",
@@ -580,7 +580,7 @@ class TestCLIFlow(unittest.TestCase):
     def test_stt_back_navigation(self):
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
         audio_file = self.test_dir / "speech.mp3"
@@ -593,8 +593,8 @@ class TestCLIFlow(unittest.TestCase):
         char_inputs = ["1", "b", "2", "1"]
 
         with patch.object(self.conv, "process", return_value=["speech.srt"]) as mock_process, \
-             patch("Convergent.prompt_move_files"):
-            res = Convergent.handle_stt(
+             patch("convergent.prompt_move_files"):
+            res = convergent.handle_stt(
                 self.conv, [str(audio_file)], test_console,
                 get_char=lambda p: char_inputs.pop(0),
                 get_input=lambda p: "",
@@ -607,7 +607,7 @@ class TestCLIFlow(unittest.TestCase):
     def test_convert_multi_step_back_navigation(self):
         from io import StringIO
         from rich.console import Console
-        import Convergent
+        import convergent
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
         vid_file = self.test_dir / "clip.mp4"
@@ -627,16 +627,16 @@ class TestCLIFlow(unittest.TestCase):
         mock_bitrate = unittest.mock.MagicMock(return_value=("success", "192k"))
 
         with patch.object(self.conv, "process", return_value=["clip.mp3"]) as mock_process, \
-             patch("Convergent.prompt_move_files"):
-            res = Convergent.handle_convert(
+             patch("convergent.prompt_move_files"):
+            res = convergent.handle_convert(
                 self.conv, "3", [str(vid_file)], test_console,
                 get_char=lambda p: "",
                 get_choice=mock_get_choice,
                 get_input=lambda p: "",
                 prompt_fps=mock_fps,
                 prompt_bitrate=mock_bitrate,
-                prompt_strip_metadata=Convergent.prompt_strip_metadata,
-                check_and_prompt_md_pdf=Convergent.check_and_prompt_md_pdf,
+                prompt_strip_metadata=convergent.prompt_strip_metadata,
+                check_and_prompt_md_pdf=convergent.check_and_prompt_md_pdf,
                 time=unittest.mock.MagicMock()
             )
             self.assertTrue(res)
@@ -659,9 +659,9 @@ class TestCLIPromptsAndCombine(unittest.TestCase):
         output_io = StringIO()
         test_console = Console(file=output_io, force_terminal=False)
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.get_input", return_value="/path/to/test"), \
-             patch("Convergent.flush_stdin"):
+        with patch("convergent.console", test_console), \
+             patch("convergent.get_input", return_value="/path/to/test"), \
+             patch("convergent.flush_stdin"):
             paths = prompt_paths("convert", allow_folders=True)
 
         self.assertEqual(paths, ["/path/to/test"])
@@ -673,9 +673,9 @@ class TestCLIPromptsAndCombine(unittest.TestCase):
         output_io = StringIO()
         test_console = Console(file=output_io, force_terminal=False)
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.get_input", return_value="/path/to/doc.pdf"), \
-             patch("Convergent.flush_stdin"):
+        with patch("convergent.console", test_console), \
+             patch("convergent.get_input", return_value="/path/to/doc.pdf"), \
+             patch("convergent.flush_stdin"):
             paths = prompt_paths("split", allow_folders=False)
 
         self.assertEqual(paths, ["/path/to/doc.pdf"])
@@ -699,9 +699,9 @@ class TestCLIPromptsAndCombine(unittest.TestCase):
         for action, allow_folders, expected_header in actions:
             output_io = StringIO()
             test_console = Console(file=output_io, force_terminal=False)
-            with patch("Convergent.console", test_console), \
-                 patch("Convergent.get_input", return_value="foo.txt"), \
-                 patch("Convergent.flush_stdin"):
+            with patch("convergent.console", test_console), \
+                 patch("convergent.get_input", return_value="foo.txt"), \
+                 patch("convergent.flush_stdin"):
                 prompt_paths(action, allow_folders=allow_folders)
             output = output_io.getvalue()
             self.assertIn(expected_header, output)
@@ -737,9 +737,9 @@ class TestCLIPromptsAndCombine(unittest.TestCase):
         output_io = StringIO()
         test_console = Console(file=output_io, force_terminal=False)
 
-        with patch("Convergent.console", test_console), \
-             patch("Convergent.get_input", return_value="/path/to/folder"), \
-             patch("Convergent.flush_stdin"):
+        with patch("convergent.console", test_console), \
+             patch("convergent.get_input", return_value="/path/to/folder"), \
+             patch("convergent.flush_stdin"):
             paths = prompt_paths("add", allow_folders=True)
 
         self.assertEqual(paths, ["/path/to/folder"])

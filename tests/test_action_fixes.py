@@ -65,7 +65,7 @@ class TestActionFixes(unittest.TestCase):
         res = combine_pdfs([str(pdf1), str(pdf2)], output_path=str(pdf1), interactive=False)
         self.assertIsNone(res)
 
-        from Convergent import Converter
+        from convergent import Converter
         conv = Converter()
         self.assertIsNone(conv.combine_pdfs([str(pdf1), str(pdf2)], output_path=str(pdf1), interactive=False))
 
@@ -156,7 +156,7 @@ class TestActionFixes(unittest.TestCase):
             calculate_crop_and_scale(100, 100, "invalid_ratio", 100, "crop")
 
     def test_batch_stem_collision_disambiguation(self):
-        from Convergent import Converter
+        from convergent import Converter
         conv = Converter()
 
         img1 = self.dir_path / "graphic.jpg"
@@ -343,7 +343,7 @@ class TestActionFixes(unittest.TestCase):
 
     def test_document_staging_preserves_resource_dir(self):
         from customs.file_process import process_single_file
-        from Convergent import Converter
+        from convergent import Converter
         conv = Converter()
         md_file = self.dir_path / "notes.md"
         md_file.write_text("# Notes\n![img](sub/img.png)")
@@ -685,7 +685,7 @@ class TestActionFixes(unittest.TestCase):
         asyncio.run(check_typo_rejection())
 
     def test_same_format_distinct_destination_copies_file(self):
-        from Convergent import Converter
+        from convergent import Converter
         from customs.file_process import process_single_file
         conv = Converter()
         src_png = self.dir_path / "icon.png"
@@ -837,7 +837,7 @@ class TestActionFixes(unittest.TestCase):
             out_f.write_bytes(b"converted-jpg")
             return (f.name, True, "", 0.01)
 
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
              patch("customs.file_process.process_single_file", side_effect=fake_make_out):
             res1 = convert(
                 input_path=str(src_img),
@@ -902,7 +902,7 @@ class TestActionFixes(unittest.TestCase):
             self.assertIn("256k", cmd2)
 
     def test_split_file_reports_partial_success(self):
-        from Convergent import Converter
+        from convergent import Converter
         sample_vid = self.dir_path / "split_partial.mp4"
         sample_vid.touch()
 
@@ -927,7 +927,7 @@ class TestActionFixes(unittest.TestCase):
     def test_executor_propagates_request_context_and_cancels(self):
         from customs.run_command import set_request_context, CURRENT_REQUEST_ID, is_current_request_cancelled
         from customs import file_process
-        from Convergent import Converter
+        from convergent import Converter
         import threading
 
         cancel_evt = threading.Event()
@@ -943,7 +943,7 @@ class TestActionFixes(unittest.TestCase):
         conv = Converter()
 
         from customs.console import console
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
              patch("customs.file_process.process_single_file", side_effect=fake_worker):
             file_process.process(conv, console, None, ["TXT"], "PDF", [str(f1)], overwrite=True, interactive=False)
 
@@ -1001,7 +1001,7 @@ class TestActionFixes(unittest.TestCase):
 
     def test_split_diagnostics_isolation(self):
         from modules import split as split_mod
-        from Convergent import Converter
+        from convergent import Converter
 
         # 1. Simulate a failed video split recording a failed part
         split_mod.record_split_failed_parts([{"part": 2, "error": "Disk full"}])
@@ -1056,7 +1056,7 @@ class TestActionFixes(unittest.TestCase):
         src_md.write_text("# Welcome")
 
         # "RAW" uppercase accepted and normalized to "raw"
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
              patch("customs.file_process.process", return_value=["intro.pdf"]):
             res = convert(str(src_md), "PDF", md_pdf_mode="RAW")
             self.assertTrue(res["success"])
@@ -1080,7 +1080,7 @@ class TestActionFixes(unittest.TestCase):
                 return True, ""
             return False, "Target blocked by directory"
 
-        with patch("Convergent.ensure_dependencies", return_value=True), \
+        with patch("convergent.ensure_dependencies", return_value=True), \
              patch("modules.split.get_media_duration", return_value=60.0), \
              patch("modules.split.run_command", side_effect=fake_audio_run_cmd):
             res = split(str(wav_file), mode="parts", num_parts=2)
@@ -1102,7 +1102,7 @@ class TestActionFixes(unittest.TestCase):
                 return True, ""
             return False, "Output write permission denied"
 
-        with patch("Convergent.ensure_dependencies", return_value=True), \
+        with patch("convergent.ensure_dependencies", return_value=True), \
              patch("modules.split.get_media_duration", return_value=10.0), \
              patch("modules.split.run_command", side_effect=fake_gif_run_cmd):
             res = split(str(gif_file), mode="parts", num_parts=2)
@@ -1114,7 +1114,7 @@ class TestActionFixes(unittest.TestCase):
 
     def test_stem_collision_batch_cache_hit_on_repeat(self):
         from customs import file_process
-        from Convergent import Converter
+        from convergent import Converter
 
         same_jpg = self.dir_path / "same.jpg"
         same_webp = self.dir_path / "same.webp"
@@ -1204,7 +1204,7 @@ class TestActionFixes(unittest.TestCase):
         self.assertFalse(staging_dir.exists())
 
     def test_batch_second_order_stem_collision_disambiguation(self):
-        from Convergent import Converter
+        from convergent import Converter
         conv = Converter()
 
         img1 = self.dir_path / "asset.jpg"
@@ -1464,8 +1464,8 @@ class TestActionFixes(unittest.TestCase):
             out_p.touch()
             return [str(out_p)]
 
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
-             patch("Convergent.Converter.process", side_effect=fake_process):
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
+             patch("convergent.Converter.process", side_effect=fake_process):
             # Single-file conversion with specific file target: output_directory should NOT be returned
             res = convert(
                 input_path=str(src_file),
@@ -1486,8 +1486,8 @@ class TestActionFixes(unittest.TestCase):
             out_p.touch()
             return [str(out_p)]
 
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
-             patch("Convergent.Converter.process", side_effect=fake_dir_process):
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
+             patch("convergent.Converter.process", side_effect=fake_dir_process):
             res_dir = convert(
                 input_path=str(self.dir_path),
                 target_format="PDF",
@@ -1514,8 +1514,8 @@ class TestActionFixes(unittest.TestCase):
                     })
             return []
 
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
-             patch("Convergent.Converter.process", side_effect=fake_failing_process):
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
+             patch("convergent.Converter.process", side_effect=fake_failing_process):
             res_fail = convert(
                 input_path=str(src_dir),
                 target_format="PDF",
@@ -1541,8 +1541,8 @@ class TestActionFixes(unittest.TestCase):
                     skipped_list.append(f"f_{i:02d}.png")
             return []
 
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
-             patch("Convergent.Converter.process", side_effect=fake_skipped_process):
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
+             patch("convergent.Converter.process", side_effect=fake_skipped_process):
             res_skip = convert(
                 input_path=str(src_dir),
                 target_format="PDF",
@@ -1594,8 +1594,8 @@ class TestActionFixes(unittest.TestCase):
             out_p.touch()
             return [str(out_p)]
 
-        with patch("Convergent.Converter.prepare_conversion", return_value=True), \
-             patch("Convergent.Converter.process", side_effect=fake_pptx_process):
+        with patch("convergent.Converter.prepare_conversion", return_value=True), \
+             patch("convergent.Converter.process", side_effect=fake_pptx_process):
             res = convert(
                 input_path=str(fake_pptx),
                 target_format="HTML",

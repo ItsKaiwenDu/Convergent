@@ -99,9 +99,9 @@ class TestCheckDeps(unittest.TestCase):
                 ensure_dependencies(["ffmpeg"], install=True)
 
     def test_conversion_dependencies_follow_selected_operation(self):
-        from Convergent import Converter
+        from convergent import Converter
         conv = Converter()
-        with patch("Convergent.ensure_dependencies", return_value=True) as ensure, \
+        with patch("convergent.ensure_dependencies", return_value=True) as ensure, \
              patch("modules.image.shutil.which", return_value=None):
             conv.prepare_conversion(["PNG"], "PDF")
             self.assertEqual(ensure.call_args.args[0], ["imagemagick"])

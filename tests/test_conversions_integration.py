@@ -10,7 +10,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from Convergent import Converter
+from convergent import Converter
 from modules import ocr
 from customs.file_process import FORMAT_REGISTRY
 from unittest.mock import patch, MagicMock

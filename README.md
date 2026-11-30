@@ -1,13 +1,13 @@
-![Banner](Banner.png)
+![Banner](assets/banner.png)
 
 # Convergent: Local File Converter Utility
 
 > **Convergent** is a professional, high-performance CLI utility designed for batch file conversion. 
 > It leverages power of FFmpeg and ImageMagick to provide seamless transformations between images, videos, and documents with a premium command-line experience.
 
-[![CI](https://github.com/ItsKaiwenDu/Convergent/actions/workflows/ci.yml/badge.svg)](https://github.com/ItsKaiwenDu/Convergent/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/ItsKaiwenDu/Convergent)](https://github.com/ItsKaiwenDu/Convergent/releases/latest)
-[![License](https://img.shields.io/github/license/ItsKaiwenDu/Convergent)](LICENSE)
+[![CI](https://github.com/ItsKaiwenDu/convergent/actions/workflows/ci.yml/badge.svg)](https://github.com/ItsKaiwenDu/convergent/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ItsKaiwenDu/convergent)](https://github.com/ItsKaiwenDu/convergent/releases/latest)
+[![License](https://img.shields.io/github/license/ItsKaiwenDu/convergent)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](#prerequisites)
 
@@ -30,10 +30,10 @@
 
 1.  **Clone Repository**: Clone repository and navigate into project directory:
     ```bash
-    git clone https://github.com/ItsKaiwenDu/Convergent.git
-    cd Convergent
+    git clone https://github.com/ItsKaiwenDu/convergent.git
+    cd convergent
     ```
-    *Ensure `Convergent.py`, `Makefile`, `modules/`, and `customs/` are all present in same directory.*
+    *Ensure `convergent.py`, `Makefile`, `modules/`, and `customs/` are all present in same directory.*
 2.  **Run Setup**:
     ```bash
     make setup
@@ -149,14 +149,14 @@ Convergent runs as a **100% local Model Context Protocol (MCP) server** over `st
        "convergent": {
          "command": "python3",
          "args": [
-           "/path/to/Convergent/Convergent.py",
+           "/path/to/convergent/convergent.py",
            "--mcp"
          ]
        }
      }
    }
    ```
-3. To start server, run `make mcp` (or `python3 Convergent.py --mcp --install-deps` to allow auto tool/model downloads). Both `Convergent.py --mcp` and `mcp_server/server.py` (printed by `make mcp-config`) launch the same local `stdio` MCP server.
+3. To start server, run `make mcp` (or `python3 convergent.py --mcp --install-deps` to allow auto tool/model downloads). Both `convergent.py --mcp` and `mcp_server/server.py` (printed by `make mcp-config`) launch the same local `stdio` MCP server.
 
 ### Available MCP Tools
 
@@ -216,11 +216,12 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues and step-by-step 
 ## Project Structure
 
 ```
-Convergent/
-├── Convergent.py             # Main CLI & interactive TUI entry point
+convergent/
+├── convergent.py             # Main CLI & interactive TUI entry point
 ├── Makefile                  # Task automation commands
 ├── requirements.txt          # Core Python dependencies
 ├── requirements-mcp.txt      # Optional MCP dependencies
+├── assets/                   # Repository images and banner
 ├── mcp_server/               # Local MCP server package
 ├── modules/                  # Format conversion, OCR, STT, resize, and merge/split engines
 ├── customs/                  # Shared utilities (caching, hardware detection, shortcuts, UI)

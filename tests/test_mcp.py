@@ -526,7 +526,7 @@ class TestMCPServer(unittest.TestCase):
 
     def test_process_single_file_staging_prevents_sibling_clobbering(self):
         from customs.file_process import process_single_file
-        from Convergent import Converter
+        from convergent import Converter
         conv = Converter()
         
         src_dir = self.dir_path / "src"
@@ -960,7 +960,7 @@ class TestMCPServer(unittest.TestCase):
             res = stt(input_path=str(dummy_audio), model="small")
         self.assertFalse(res["success"])
         self.assertNotIn("Rerun conversion with --install-deps", res["error"])
-        self.assertIn("python Convergent.py --install-deps", res["error"])
+        self.assertIn("python convergent.py --install-deps", res["error"])
 
     def test_decompress_archive_compound_suffixes(self):
         from modules.decompress import archive_stem
@@ -1293,7 +1293,7 @@ class TestMCPServer(unittest.TestCase):
         self.assertEqual(parsed_rar, [("sub", True), ("sub/b.txt", False)])
 
     def test_directory_convert_skips_same_format_and_disambiguates_distinct_sources(self):
-        from Convergent import Converter
+        from convergent import Converter
         batch_dir = self.dir_path / "batch_mixed"
         batch_dir.mkdir()
         for i in range(1, 5):
@@ -1364,7 +1364,7 @@ class TestMCPServer(unittest.TestCase):
         )
 
     def test_convergent_convert_source_format_filter_and_validation(self):
-        from Convergent import Converter
+        from convergent import Converter
         mix_dir = self.dir_path / "mix_filter"
         mix_dir.mkdir()
         (mix_dir / "pic.png").write_bytes(b"png")
@@ -1475,7 +1475,7 @@ class TestMCPServer(unittest.TestCase):
         self.assertIn("Conflicting sizing parameters", res_wh["error"])
 
     def test_convergent_convert_pdf_ocr_false_warning(self):
-        from Convergent import Converter
+        from convergent import Converter
         pdf_file = self.dir_path / "scan.pdf"
         pdf_file.write_bytes(b"%PDF-1.4\n")
 

@@ -80,7 +80,7 @@ except ModuleNotFoundError as exc:
     if exc.name == "mcp":
         raise SystemExit("MCP support is optional. Install it with: make setup-mcp") from exc
     raise
-from Convergent import Converter, clean_paths
+from convergent import Converter, clean_paths
 from customs.file_process import FORMAT_REGISTRY
 from customs.cache import CacheManager
 from modules.combine import natural_sort_key
@@ -240,7 +240,7 @@ def _sanitize_mcp_error(msg: str) -> str:
     if not msg:
         return msg
     cli_hint = "Rerun conversion with --install-deps to download it."
-    mcp_hint = "Run 'python Convergent.py --install-deps' in a terminal or choose an already-installed Whisper model."
+    mcp_hint = "Run 'python convergent.py --install-deps' in a terminal or choose an already-installed Whisper model."
     if cli_hint in msg:
         msg = msg.replace(cli_hint, mcp_hint)
 

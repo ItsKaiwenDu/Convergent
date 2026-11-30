@@ -15,8 +15,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import Convergent
-from Convergent import Converter
+import convergent
+from convergent import Converter
 from customs import console as console_mod
 from customs import file_process, shortcut
 from modules import combine, resize
@@ -320,10 +320,10 @@ class TestUserReportedFixes(unittest.TestCase):
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
 
-        with patch("Convergent.ensure_dependencies", return_value=True), \
-             patch("Convergent.prompt_move_files") as mock_post, \
-             patch("Convergent.flush_stdin"):
-            ok = Convergent.handle_convert(
+        with patch("convergent.ensure_dependencies", return_value=True), \
+             patch("convergent.prompt_move_files") as mock_post, \
+             patch("convergent.flush_stdin"):
+            ok = convergent.handle_convert(
                 self.conv, "2", [str(png_file)], test_console,
                 get_char=lambda p="": "6",  # JPG in Image targets
                 get_choice=lambda p="", choices=None: next(k for k, v in choices.items() if v == "JPG"),
@@ -356,10 +356,10 @@ class TestUserReportedFixes(unittest.TestCase):
         compress_dest = self.dir_path / "compress_dest"
         comp_chars = ["6", "n"]  # zip, no password
         comp_inputs = ["my_archive", str(compress_dest)]
-        with patch("Convergent.ensure_dependencies", return_value=True), \
-             patch("Convergent.prompt_move_files"), \
-             patch("Convergent.flush_stdin"):
-            comp_ok = Convergent.handle_compress(
+        with patch("convergent.ensure_dependencies", return_value=True), \
+             patch("convergent.prompt_move_files"), \
+             patch("convergent.flush_stdin"):
+            comp_ok = convergent.handle_compress(
                 self.conv, [str(t1)], test_console,
                 get_char=lambda p="": comp_chars.pop(0),
                 get_input=lambda p="": comp_inputs.pop(0),
@@ -370,9 +370,9 @@ class TestUserReportedFixes(unittest.TestCase):
         self.assertTrue(archive_path.exists())
 
         decomp_dest = self.dir_path / "decomp_dest"
-        with patch("Convergent.ensure_dependencies", return_value=True), \
-             patch("Convergent.prompt_move_files"):
-            decomp_ok = Convergent.handle_decompress(
+        with patch("convergent.ensure_dependencies", return_value=True), \
+             patch("convergent.prompt_move_files"):
+            decomp_ok = convergent.handle_decompress(
                 self.conv, [str(archive_path)], test_console,
                 get_char=lambda p="": "\n",
                 get_input=lambda p="": str(decomp_dest),
@@ -385,9 +385,9 @@ class TestUserReportedFixes(unittest.TestCase):
         # 4. OCR + STT -> custom destination forwarded to conv.process
         ocr_dest = self.dir_path / "ocr_dest"
         with patch.object(self.conv, "process", return_value=[ocr_dest / "sample.txt"]) as mock_ocr, \
-             patch("Convergent.prompt_move_files"), \
-             patch("Convergent.flush_stdin"):
-            ocr_ok = Convergent.handle_ocr(
+             patch("convergent.prompt_move_files"), \
+             patch("convergent.flush_stdin"):
+            ocr_ok = convergent.handle_ocr(
                 self.conv, [str(png_file)], test_console,
                 get_char=lambda p="": "1",
                 get_input=lambda p="": str(ocr_dest),
@@ -399,9 +399,9 @@ class TestUserReportedFixes(unittest.TestCase):
         stt_dest = self.dir_path / "stt_dest"
         stt_chars = ["1", "1"]
         with patch.object(self.conv, "process", return_value=[stt_dest / "clip.txt"]) as mock_stt, \
-             patch("Convergent.prompt_move_files"), \
-             patch("Convergent.flush_stdin"):
-            stt_ok = Convergent.handle_stt(
+             patch("convergent.prompt_move_files"), \
+             patch("convergent.flush_stdin"):
+            stt_ok = convergent.handle_stt(
                 self.conv, [str(self.dir_path / "clip.mp3")], test_console,
                 get_char=lambda p="": stt_chars.pop(0),
                 get_input=lambda p="": str(stt_dest),
@@ -417,12 +417,12 @@ class TestUserReportedFixes(unittest.TestCase):
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
 
-        with patch("Convergent.ensure_dependencies", return_value=True), \
-             patch("Convergent.prompt_move_files"), \
-             patch("Convergent.flush_stdin"), \
+        with patch("convergent.ensure_dependencies", return_value=True), \
+             patch("convergent.prompt_move_files"), \
+             patch("convergent.flush_stdin"), \
              patch("modules.split.console", test_console), \
              patch("modules.split.get_char", return_value="1"):
-            ok = Convergent.handle_split(
+            ok = convergent.handle_split(
                 self.conv, [str(pdf_file)], test_console,
                 get_char=lambda p="": "1",
                 get_input=lambda p="": str(split_dest),
