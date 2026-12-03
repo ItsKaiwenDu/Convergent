@@ -1766,6 +1766,7 @@ def resize(
     scale_percent: Optional[float] = None,
     aspect_ratio: Optional[Literal["16:9", "4:3", "1:1", "9:16"]] = None,
     fps: Optional[Union[int, float]] = None,
+    keep_lower_fps: bool = True,
     output_path: Optional[str] = None,
     strip_metadata: bool = False,
     overwrite: bool = True,
@@ -1781,6 +1782,7 @@ def resize(
         scale_percent: Percentage scale (e.g. 50 for 50%, 200 for 200%).
         aspect_ratio: Aspect ratio crop ('16:9', '4:3', '1:1', '9:16').
         fps: Target FPS for video files.
+        keep_lower_fps: When True (default), cap FPS at target (videos at or below target FPS stay unchanged). Set False to force upsampling.
         output_path: Output file or directory path.
         strip_metadata: Strip EXIF/IPTC metadata. Default False.
         overwrite: Overwrite existing destination file. Default True.
@@ -1890,6 +1892,7 @@ def resize(
             scale_val=scale_val,
             target_aspect=target_aspect,
             fps=fps,
+            keep_lower_fps=keep_lower_fps,
             strip_metadata=strip_metadata,
             output_path=output_path,
         )

@@ -18,6 +18,22 @@ from customs.check_deps import MissingDependencyError
 
 FAILED_RUN_FILE = Path.home() / ".convergent_failed.json"
 
+
+def _is_same_path(p1: Path, p2: Path) -> bool:
+    """Return True if p1 and p2 refer to the same file on disk or identical resolved path."""
+    try:
+        if (p1.exists() or p1.is_symlink()) and (p2.exists() or p2.is_symlink()):
+            return os.path.samefile(p1, p2)
+    except OSError:
+        pass
+    try:
+        r1, r2 = p1.resolve(), p2.resolve()
+        if sys.platform == "darwin" or os.name == "nt":
+            return str(r1).lower() == str(r2).lower()
+        return r1 == r2
+    except OSError:
+        return str(p1) == str(p2)
+
 def save_failed_run(failed_files, source_formats, target_format, fps=None, bitrate=None, md_pdf_mode=None, strip_metadata=False, use_cache=True, *, ocr=False, stt=False, model="base", language=None, hwaccel="auto", dpi=None):
     if not failed_files:
         clear_failed_run()
@@ -200,7 +216,7 @@ def process_single_file(conv, f, target_format, fps=None, bitrate=None, md_pdf_m
             elif ocr and source_fmt == "PDF":
                 pass
             elif is_distinct_dest:
-                if (output_file.exists() or output_file.is_symlink()) and not overwrite:
+                if (output_file.exists() or output_file.is_symlink()) and not overwrite and not _is_same_path(output_file, f):
                     return f.name, False, f"Destination already exists: {output_file.name}. Choose another output path or set overwrite=True.", duration
                 try:
                     output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -216,7 +232,7 @@ def process_single_file(conv, f, target_format, fps=None, bitrate=None, md_pdf_m
     success = False
     error = ""
     extra_kwargs = {}
-    if output_dir:
+    if output_dir and not explicit_output_file:
         extra_kwargs["output_dir"] = output_dir
     if source_fmt in ("MD", "HTML", "TXT"):
         extra_kwargs["resource_dir"] = f.parent
@@ -227,7 +243,7 @@ def process_single_file(conv, f, target_format, fps=None, bitrate=None, md_pdf_m
         if handler:
             is_pdf_to_images = (source_fmt == "PDF" and target_format in ("JPG", "PNG", "TIF", "BMP"))
             
-            if is_distinct_dest and not is_pdf_to_images:
+            if is_distinct_dest and (not is_pdf_to_images or explicit_output_file is not None):
                 with tempfile.TemporaryDirectory() as staging_dir_str:
                     staging_path = Path(staging_dir_str)
                     staged_input = staging_path / f.name
@@ -255,7 +271,7 @@ def process_single_file(conv, f, target_format, fps=None, bitrate=None, md_pdf_m
                     if is_current_request_cancelled():
                         return f.name, False, "Operation cancelled.", time.perf_counter() - start_time
                     if success:
-                        if (output_file.exists() or output_file.is_symlink()) and output_file.resolve() != f.resolve():
+                        if (output_file.exists() or output_file.is_symlink()) and not _is_same_path(output_file, f):
                             if not overwrite:
                                 return f.name, False, f"Destination already exists: {output_file.name}. Choose another output path or set overwrite=True.", time.perf_counter() - start_time
                             send_to_trash(output_file)
@@ -446,7 +462,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                         cached_out_list.append(str(out_path.resolve()))
                     # Keep success_map in sync for move/undo flows – treat cached outputs as "converted" for post-actions
                     if isinstance(success_map, dict):
-                        if out_path.resolve() != f.resolve():
+                        if not _is_same_path(out_path, f):
                             success_map[out_path] = f
                     try:
                         console.print(f" [dim]↷ {f.name} → cached ({reason})[/dim]")
@@ -479,7 +495,6 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                 pass
 
     final_files = []
-    temp_symlinks = {}
     skipped_count = 0
     batch_start_time = time.perf_counter()
     success_count = 0
@@ -494,7 +509,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
     conflicts = []
     for f in files:
         output = target_map.get(f, get_expected_output_path(f, target_format, output_dir=out_dir_path))
-        if output.exists() and output.resolve() != f.resolve():
+        if (output.exists() or output.is_symlink()) and not _is_same_path(output, f):
             conflicts.append((f, output))
 
     keep_all = False
@@ -565,26 +580,22 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                     candidate_output = dest_parent / f"{stem} ({counter})_images"
                 else:
                     candidate_output = dest_parent / f"{stem} ({counter}){target_suffix}"
-                if not candidate_output.exists() and candidate_output not in target_map.values():
+                if (
+                    not candidate_output.exists()
+                    and not candidate_output.is_symlink()
+                    and not any(_is_same_path(candidate_output, t) for t in target_map.values())
+                ):
                     break
                 counter += 1
 
-            temp_source = orig_f.parent / f"{stem} ({counter}){suffix}"
-            try:
-                if temp_source.exists() or temp_source.is_symlink():
-                    temp_source.unlink()
-                os.symlink(orig_f.name, str(temp_source))
-                final_files.append(temp_source)
-                temp_symlinks[temp_source] = orig_f
-                target_map[temp_source] = candidate_output
-                return candidate_output
-            except Exception as e:
-                console.print(f"   [bold red]Error creating temporary file: {e}[/bold red]")
-                return None
+            final_files.append(orig_f)
+            target_map[orig_f] = candidate_output
+            return candidate_output
 
         for f in files:
             output = target_map.get(f, get_expected_output_path(f, target_format, output_dir=out_dir_path))
-            if output.exists() and output.resolve() != f.resolve() and not overwrite and not skip and not keep_all:
+            is_conflict = (output.exists() or output.is_symlink()) and not _is_same_path(output, f)
+            if is_conflict and not overwrite and not skip and not keep_all:
                 console.print(f"\n[bold yellow]⚠  File already exists: {output.name}[/bold yellow]")
                 console.print("   [bold]\\[o][/bold] Overwrite   [bold]\\[s][/bold] Skip   [bold]\\[k][/bold] Keep both   [bold]\\[c][/bold] Cancel")
                 console.print("   [dim](Or hold SHIFT for all: \\[O] Overwrite All  \\[S] Skip All  \\[K] Keep All)[/dim]")
@@ -628,14 +639,13 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                     else:
                         console.print(" [dim]Invalid choice[/dim]")
                         time.sleep(0.5)
-            else:
-                if output.exists():
-                    if overwrite:
-                        final_files.append(f)
-                    elif keep_all:
-                        _make_keep_both_target(f, output)
-                else:
+            elif is_conflict:
+                if overwrite:
                     final_files.append(f)
+                elif keep_all:
+                    _make_keep_both_target(f, output)
+            else:
+                final_files.append(f)
         
         skipped_count = len(files) - len(final_files)
         if skipped_count > 0:
@@ -710,7 +720,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                         kw = dict(proc_kwargs)
                         if out_dir_path:
                             kw["overwrite"] = overwrite or (f in approved_overwrites)
-                        if exp_target and exp_target != get_expected_output_path(f, target_format, output_dir=out_dir_path):
+                        if exp_target and not _is_same_path(exp_target, get_expected_output_path(f, target_format, output_dir=out_dir_path)):
                             kw["explicit_output_file"] = exp_target
                             kw["overwrite"] = overwrite or (f in approved_overwrites)
                         fut = executor.submit(ctx.run, process_single_file, conv, f, target_format, fps, bitrate, md_pdf_mode, strip_metadata, ocr, stt, model, language, hwaccel, dpi, **kw)
@@ -731,7 +741,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                                 out_path = target_map.get(orig_file, get_expected_output_path(orig_file, target_format, output_dir=out_dir_path))
                                 converted_files.append(out_path)
                                 if isinstance(success_map, dict):
-                                    if out_path.resolve() != orig_file.resolve():
+                                    if not _is_same_path(out_path, orig_file):
                                         success_map[out_path] = orig_file
                                 if use_cache and cache_mgr:
                                     try:
@@ -781,7 +791,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                 if out_dir_path:
                     proc_kwargs["output_dir"] = out_dir_path
                     proc_kwargs["overwrite"] = overwrite or (f in approved_overwrites)
-                if exp_target and exp_target != get_expected_output_path(f, target_format, output_dir=out_dir_path):
+                if exp_target and not _is_same_path(exp_target, get_expected_output_path(f, target_format, output_dir=out_dir_path)):
                     proc_kwargs["explicit_output_file"] = exp_target
                     proc_kwargs["overwrite"] = overwrite or (f in approved_overwrites)
                 name, success, error, duration = process_single_file(conv, f, target_format, fps, bitrate, md_pdf_mode, strip_metadata, ocr, stt, model, language, hwaccel, dpi, **proc_kwargs)
@@ -790,7 +800,7 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                     out_path = exp_target or get_expected_output_path(f, target_format, output_dir=out_dir_path)
                     converted_files.append(out_path)
                     if isinstance(success_map, dict):
-                        if out_path.resolve() != f.resolve():
+                        if not _is_same_path(out_path, f):
                             success_map[out_path] = f
                     if use_cache and cache_mgr:
                         try:
@@ -844,12 +854,6 @@ def process(conv, console, get_char, source_formats, target_format, paths, fps=N
                             ocr=ocr, stt=stt, model=model, language=language, hwaccel=hwaccel, dpi=dpi)
         else:
             clear_failed_run()
-        
-        for sym in temp_symlinks:
-            try:
-                sym.unlink()
-            except:
-                pass
 
         if use_cache and cache_mgr:
             try:

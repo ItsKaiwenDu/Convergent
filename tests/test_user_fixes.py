@@ -166,7 +166,7 @@ class TestUserReportedFixes(unittest.TestCase):
 
     @unittest.skipUnless(bool(shutil.which("ffmpeg") and shutil.which("ffprobe")), "FFmpeg/ffprobe required")
     def test_resize_skip_scaling_and_aspect_allows_fps_and_metadata_strip(self):
-        vid = _make_sample_mov(self.dir_path / "clip.mov", width=320, height=240, fps=15)
+        vid = _make_sample_mov(self.dir_path / "clip.mov", width=320, height=240, fps=60)
         out_io = StringIO()
         test_console = Console(file=out_io, force_terminal=False)
 

@@ -186,34 +186,44 @@ def prompt_strip_metadata(get_char_func=None):
         time.sleep(0.5)
         return "invalid", False
 
-def prompt_video_fps(get_char_func=None, get_input_func=None):
+def prompt_video_fps(get_char_func=None, get_input_func=None, allow_default=True):
     gc = get_char_func or get_char
     gi = get_input_func or get_input
+    import math
     import time
-    console.print("\n[bold yellow]Select FPS:[/bold yellow]")
-    console.print(" [bold cyan]1.[/bold cyan] Default FPS")
-    console.print(" [bold cyan]2.[/bold cyan] 30 FPS")
-    console.print(" [bold cyan]3.[/bold cyan] 60 FPS")
-    console.print(" [bold cyan]4.[/bold cyan] Custom FPS")
+
+    console.print("\n[bold yellow]Select FPS:[/bold yellow] [dim](videos at or below target stay as is)[/dim]")
+    if allow_default:
+        console.print(" [bold cyan]1.[/bold cyan] Default FPS")
+        console.print(" [bold cyan]2.[/bold cyan] 30 FPS")
+        console.print(" [bold cyan]3.[/bold cyan] 60 FPS")
+        console.print(" [bold cyan]4.[/bold cyan] Custom FPS")
+    else:
+        console.print(" [bold cyan]1.[/bold cyan] 30 FPS")
+        console.print(" [bold cyan]2.[/bold cyan] 60 FPS")
+        console.print(" [bold cyan]3.[/bold cyan] Custom FPS")
+        console.print(" [bold cyan]4.[/bold cyan] Skip")
     console.print(" [bold white]B[/bold white]. Back")
     choice = gc("\nSelect Option: ")
     if choice.lower() == 'b':
         console.print()
         return "back", None
-    elif choice == '1':
+
+    if allow_default:
+        option_map = {'1': None, '2': 30, '3': 60}
+        custom_choice = '4'
+    else:
+        option_map = {'1': 30, '2': 60, '4': None}
+        custom_choice = '3'
+
+    if choice in option_map:
         console.print()
-        return "success", None
-    elif choice == '2':
-        console.print()
-        return "success", 30
-    elif choice == '3':
-        console.print()
-        return "success", 60
-    elif choice == '4':
+        return "success", option_map[choice]
+    elif choice == custom_choice:
         val_str = gi("\nEnter FPS: ")
         try:
             val = float(val_str)
-            if val <= 0:
+            if not math.isfinite(val) or val <= 0:
                 raise ValueError
             return "success", val
         except ValueError:

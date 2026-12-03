@@ -1,5 +1,6 @@
 import os
 import json
+import math
 import time
 import uuid
 import shutil
@@ -97,9 +98,37 @@ def get_pdf_dimensions(path):
 
     return None, None
 
-def get_video_dimensions(path):
+_UNSET = object()
+
+
+def _parse_fps_value(raw):
+    """Parses ffprobe frame rate strings (e.g. '30000/1001' or '30') into a float, or None."""
+    if not raw:
+        return None
+    text = str(raw).strip()
+    try:
+        if "/" in text:
+            num_s, den_s = text.split("/", 1)
+            num = float(num_s)
+            den = float(den_s)
+            if den == 0:
+                return None
+            val = num / den
+        else:
+            val = float(text)
+    except (ValueError, TypeError):
+        return None
+    return val if (math.isfinite(val) and val > 0) else None
+
+
+def _format_fps(fps):
+    """Formats a float FPS cleanly for console display (e.g. 30, 29.97, 23.976)."""
+    return f"{fps:.3f}".rstrip("0").rstrip(".")
+
+
+def _probe_video_stream(path):
     """
-    Returns rotation-adjusted (width, height) of a video using a single ffprobe call.
+    Returns rotation-adjusted (width, height, fps) of a video using a single ffprobe call.
     """
     if not shutil.which("ffprobe"):
         raise RuntimeError("FFmpeg ('ffprobe') is not installed or not in PATH. Please install it with 'brew install ffmpeg'.")
@@ -108,7 +137,7 @@ def get_video_dimensions(path):
             "ffprobe",
             "-v", "error",
             "-select_streams", "v:0",
-            "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation",
+            "-show_entries", "stream=width,height,r_frame_rate,avg_frame_rate:stream_tags=rotate:stream_side_data=rotation",
             "-of", "json",
             str(path),
         ]
@@ -116,7 +145,7 @@ def get_video_dimensions(path):
         data = json.loads(result.stdout or "{}")
         streams = data.get("streams") or []
         if not streams:
-            return None, None
+            return None, None, None
         stream = streams[0]
         w = int(stream["width"])
         h = int(stream["height"])
@@ -141,10 +170,54 @@ def get_video_dimensions(path):
 
         if rotation % 360 in (90, 270):
             w, h = h, w
-        return w, h
+
+        avg_fps = _parse_fps_value(stream.get("avg_frame_rate"))
+        r_fps = _parse_fps_value(stream.get("r_frame_rate"))
+        fps = avg_fps if avg_fps is not None else r_fps
+        return w, h, fps
     except Exception:
         pass
-    return None, None
+    return None, None, None
+
+
+def get_video_dimensions(path):
+    """
+    Returns rotation-adjusted (width, height) of a video using a single ffprobe call.
+    """
+    w, h, _ = _probe_video_stream(path)
+    return w, h
+
+
+def get_video_fps(path):
+    """
+    Returns the frame rate (float) of a video via ffprobe, or None if unavailable.
+    """
+    try:
+        _, _, fps = _probe_video_stream(path)
+        return fps
+    except RuntimeError:
+        return None
+
+
+_ORIGINAL_GET_VIDEO_DIMENSIONS = get_video_dimensions
+_ORIGINAL_GET_VIDEO_FPS = get_video_fps
+
+
+def should_convert_fps(source_fps, target_fps, keep_lower_fps=True):
+    """
+    Returns True when a video needs FPS conversion to target_fps.
+    In cap mode (default, keep_lower_fps=True), skips videos at or below target_fps.
+    In exact mode (keep_lower_fps=False), skips only videos already matching target_fps.
+    """
+    if target_fps is None:
+        return False
+    if source_fps is None:
+        return True
+    target = float(target_fps)
+    tol = 0.1 if target.is_integer() else 0.01
+    if keep_lower_fps:
+        return source_fps > (target + tol)
+    return abs(source_fps - target) > tol
 
 def make_even(n):
     """
@@ -213,7 +286,7 @@ def calculate_crop_and_scale(w, h, method, scale_val, target_aspect):
 
     return w_crop, h_crop, w_final, h_final
 
-def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="auto", strip_metadata=False, output_path=None, dpi=None, in_place_unchanged=False, cached_dims=None):
+def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="auto", strip_metadata=False, output_path=None, dpi=None, in_place_unchanged=False, cached_dims=None, cached_fps=_UNSET, keep_lower_fps=True):
     """
     Resizes/crops a single file (image, video, or PDF) and saves it with a '_resized' suffix.
     """
@@ -248,11 +321,19 @@ def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="a
             duration,
         )
     
+    source_fps = None if cached_fps is _UNSET else cached_fps
     try:
         if cached_dims and len(cached_dims) == 2 and cached_dims[0] and cached_dims[1]:
             w, h = cached_dims
         elif is_video:
-            w, h = get_video_dimensions(f)
+            if (
+                cached_fps is _UNSET
+                and get_video_dimensions is _ORIGINAL_GET_VIDEO_DIMENSIONS
+                and get_video_fps is _ORIGINAL_GET_VIDEO_FPS
+            ):
+                w, h, source_fps = _probe_video_stream(f)
+            else:
+                w, h = get_video_dimensions(f)
         elif is_pdf:
             w, h = get_pdf_dimensions(f)
         else:
@@ -264,6 +345,14 @@ def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="a
     if not w or not h:
         duration = time.perf_counter() - start_time
         return f.name, False, "Could not determine original dimensions", duration
+
+    if is_video and fps is not None and source_fps is None and cached_fps is _UNSET:
+        if not (
+            cached_dims is None
+            and get_video_dimensions is _ORIGINAL_GET_VIDEO_DIMENSIONS
+            and get_video_fps is _ORIGINAL_GET_VIDEO_FPS
+        ):
+            source_fps = get_video_fps(f)
 
     try:
         w_crop, h_crop, w_final, h_final = calculate_crop_and_scale(w, h, method, scale_val, target_aspect)
@@ -283,7 +372,8 @@ def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="a
 
     crop_needed = (w_crop != w or h_crop != h)
     scale_needed = (w_final != w_crop or h_final != h_crop)
-    no_changes = (not crop_needed and not scale_needed and fps is None and not strip_metadata)
+    fps_needed = is_video and should_convert_fps(source_fps, fps, keep_lower_fps=keep_lower_fps)
+    no_changes = (not crop_needed and not scale_needed and not fps_needed and not strip_metadata)
 
     if no_changes:
         out_p = Path(os.path.expanduser(str(output_path))).resolve() if output_path else None
@@ -346,7 +436,7 @@ def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="a
         cmd = ["ffmpeg"] + pre_input_flags + ["-i", str(f)]
         if all_filters:
             cmd += ["-vf", ",".join(all_filters)]
-        if fps:
+        if fps_needed:
             cmd += ["-r", str(fps)]
         if strip_metadata:
             cmd += ["-map_metadata", "-1"]
@@ -357,7 +447,7 @@ def resize_single_file(f, method, scale_val, target_aspect, fps=None, hwaccel="a
             fallback_cmd = ["ffmpeg", "-i", str(f)]
             if filters:
                 fallback_cmd += ["-vf", ",".join(filters)]
-            if fps:
+            if fps_needed:
                 fallback_cmd += ["-r", str(fps)]
             if strip_metadata:
                 fallback_cmd += ["-map_metadata", "-1"]
@@ -497,19 +587,50 @@ def resize_media(paths, conv, console, get_char, get_input):
 
     console.print("\n[bold yellow]Files to Resize:[/bold yellow]")
     dim_cache = {}
-    for idx, f in enumerate(files, 1):
+    fps_cache = {}
+    fps_probed = set()
+    use_combined_video_probe = (
+        get_video_dimensions is _ORIGINAL_GET_VIDEO_DIMENSIONS
+        and get_video_fps is _ORIGINAL_GET_VIDEO_FPS
+    )
+
+    def _inspect_file(f):
+        suf = f.suffix.lower()
         try:
-            if f.suffix.lower() in VIDEO_EXTS:
+            if suf in VIDEO_EXTS:
+                if use_combined_video_probe:
+                    w, h, v_fps = _probe_video_stream(f)
+                    return w, h, v_fps, True
                 w, h = get_video_dimensions(f)
-            elif f.suffix.lower() == ".pdf":
+                v_fps = get_video_fps(f) if get_video_fps is not _ORIGINAL_GET_VIDEO_FPS else None
+                return w, h, v_fps, (get_video_fps is not _ORIGINAL_GET_VIDEO_FPS)
+            elif suf == ".pdf":
                 w, h = get_pdf_dimensions(f)
+                return w, h, None, False
             else:
                 w, h = get_image_dimensions(f)
+                return w, h, None, False
         except RuntimeError:
-            w, h = None, None
+            return None, None, None, False
+
+    if len(files) > 4:
+        scan_workers = min(multiprocessing.cpu_count() or 4, len(files), 8)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=scan_workers) as scan_exec:
+            inspected = list(scan_exec.map(_inspect_file, files))
+    else:
+        inspected = [_inspect_file(f) for f in files]
+
+    for idx, (f, (w, h, v_fps, probed_fps)) in enumerate(zip(files, inspected), 1):
         if w and h:
             dim_cache[f] = (w, h)
-        dim_str = f"({w}x{h})" if w and h else "(unknown dimensions)"
+        if probed_fps:
+            fps_probed.add(f)
+            if v_fps is not None:
+                fps_cache[f] = v_fps
+        if w and h:
+            dim_str = f"({w}x{h}, {_format_fps(v_fps)} fps)" if v_fps is not None else f"({w}x{h})"
+        else:
+            dim_str = "(unknown dimensions)"
         console.print(f" [bold cyan]{idx}.[/bold cyan] {f.name} [dim]{dim_str}[/dim]")
 
     step = 1
@@ -518,7 +639,9 @@ def resize_media(paths, conv, console, get_char, get_input):
     target_aspect = '5'
     strip_metadata = False
     fps = None
-    has_video = any(f.suffix.lower() in VIDEO_EXTS for f in files)
+    keep_lower_fps = True
+    video_count = sum(1 for f in files if f.suffix.lower() in VIDEO_EXTS)
+    has_video = video_count > 0
 
     while True:
         if step == 1:
@@ -602,7 +725,7 @@ def resize_media(paths, conv, console, get_char, get_input):
             step = 3 if has_video else 4
 
         elif step == 3:
-            status, val = prompt_video_fps(get_char, get_input)
+            status, val = prompt_video_fps(get_char, get_input, allow_default=(video_count == 1))
             if status == "back":
                 step = 1 if method == '3' else 2
                 continue
@@ -640,6 +763,7 @@ def resize_media(paths, conv, console, get_char, get_input):
         out_dir_path.mkdir(parents=True, exist_ok=True)
 
     success_count = 0
+    unchanged_count = 0
     fail_count = 0
     batch_start_time = time.perf_counter()
     converted_files = []
@@ -658,6 +782,26 @@ def resize_media(paths, conv, console, get_char, get_input):
         if out_path.resolve() != orig_file.resolve():
             converted_files.append(out_path)
             original_resized_files.append(orig_file)
+
+    def _build_resize_kwargs(f):
+        kwargs = {
+            "fps": fps,
+            "strip_metadata": strip_metadata,
+            "output_path": out_dir_path,
+            "in_place_unchanged": True,
+            "cached_dims": dim_cache.get(f),
+            "keep_lower_fps": keep_lower_fps,
+        }
+        if f in fps_probed:
+            kwargs["cached_fps"] = fps_cache.get(f)
+        return kwargs
+
+    def _status_note(status_msg):
+        if status_msg == "UNCHANGED_SAME_FILE":
+            return " (same file)"
+        if status_msg == "COPIED_TO_DEST":
+            return " (copied, unchanged)"
+        return ""
 
     if HAS_RICH:
         with Progress(
@@ -679,11 +823,7 @@ def resize_media(paths, conv, console, get_char, get_input):
                         method,
                         scale_val,
                         target_aspect,
-                        fps=fps,
-                        strip_metadata=strip_metadata,
-                        output_path=out_dir_path,
-                        in_place_unchanged=True,
-                        cached_dims=dim_cache.get(f),
+                        **_build_resize_kwargs(f),
                     ): f
                     for f in files
                 }
@@ -692,7 +832,10 @@ def resize_media(paths, conv, console, get_char, get_input):
                     name, success, error, duration = future.result()
                     if success:
                         success_count += 1
-                        suffix_note = " [dim](same file)[/dim]" if error == "UNCHANGED_SAME_FILE" else ""
+                        if error in ("UNCHANGED_SAME_FILE", "COPIED_TO_DEST"):
+                            unchanged_count += 1
+                        note = _status_note(error)
+                        suffix_note = f" [dim]{note.lstrip()}[/dim]" if note else ""
                         progress.console.print(f" [bold green]✓[/bold green] {name}{suffix_note} [dim]→ {duration:.1f}s[/dim]")
                         _record_resize_success(futures[future], error)
                     else:
@@ -706,15 +849,13 @@ def resize_media(paths, conv, console, get_char, get_input):
                 method,
                 scale_val,
                 target_aspect,
-                fps=fps,
-                strip_metadata=strip_metadata,
-                output_path=out_dir_path,
-                in_place_unchanged=True,
-                cached_dims=dim_cache.get(f),
+                **_build_resize_kwargs(f),
             )
             if success:
                 success_count += 1
-                note = " (same file)" if error == "UNCHANGED_SAME_FILE" else ""
+                if error in ("UNCHANGED_SAME_FILE", "COPIED_TO_DEST"):
+                    unchanged_count += 1
+                note = _status_note(error)
                 console.print(f" > {name}... [bold green]DONE{note}[/bold green] [dim]({duration:.1f}s)[/dim]")
                 _record_resize_success(f, error)
             else:
@@ -727,8 +868,10 @@ def resize_media(paths, conv, console, get_char, get_input):
     summary_parts = [
         f"[bold green]✓ {success_count} resized[/bold green]",
         f"[bold red]✗ {fail_count} failed[/bold red]",
-        f"[bold cyan]⏱ {total_time:.1f}s total[/bold cyan]"
     ]
+    if unchanged_count > 0:
+        summary_parts.append(f"[dim]⏭ {unchanged_count} unchanged[/dim]")
+    summary_parts.append(f"[bold cyan]⏱ {total_time:.1f}s total[/bold cyan]")
     console.print(f"\n{', '.join(summary_parts)}")
 
     if converted_files:

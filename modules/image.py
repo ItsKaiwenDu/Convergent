@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import shutil
@@ -80,7 +81,10 @@ def convert_image(source, target_ext, strip_metadata=False):
     has_magick = bool(shutil.which("magick") or shutil.which("convert"))
     cmd_name = "magick" if shutil.which("magick") else ("convert" if shutil.which("convert") else "magick")
     
-    is_inplace = (source.resolve() == output.resolve())
+    try:
+        is_inplace = os.path.samefile(source, output) if (source.exists() and output.exists()) else (source.resolve() == output.resolve())
+    except OSError:
+        is_inplace = (source.resolve() == output.resolve())
     target_dest = output
     if is_inplace:
         output = source.with_name(f"{source.stem}.tmp_conv_{target_ext.lower()}")

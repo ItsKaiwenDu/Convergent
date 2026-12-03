@@ -832,6 +832,19 @@ class TestMCPServer(unittest.TestCase):
                 res_v = resize(file_path=str(v), fps=24)
                 self.assertTrue(res_v["success"], f"Expected success for {ext}: {res_v}")
 
+        # 6b. Verify keep_lower_fps defaults to True and can be overridden to False
+        vid_cap = self.dir_path / "cap_test.mp4"
+        vid_cap.write_bytes(b"video")
+        with patch("modules.resize.resize_single_file", return_value=(vid_cap.name, True, "", 0.05)) as mock_cap:
+            res_cap = resize(file_path=str(vid_cap), fps=30)
+            self.assertTrue(res_cap["success"])
+            self.assertEqual(mock_cap.call_args[1]["fps"], 30)
+            self.assertTrue(mock_cap.call_args[1]["keep_lower_fps"])
+
+            res_exact = resize(file_path=str(vid_cap), fps=30, keep_lower_fps=False)
+            self.assertTrue(res_exact["success"])
+            self.assertFalse(mock_cap.call_args[1]["keep_lower_fps"])
+
         # 7. Verify resize_single_file falls back to libx264 for .avi when get_video_encoder returns None
         from modules import resize as resize_mod
         avi = self.dir_path / "fallback.avi"

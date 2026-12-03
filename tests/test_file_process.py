@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -381,6 +383,112 @@ class TestFileProcess(unittest.TestCase):
         self.assertEqual(convert.call_count, 2)
         for call in convert.call_args_list:
             self.assertEqual(call.args[7:], (False, True, "tiny", "es", "none", 150))
+
+    @unittest.skipUnless(bool(shutil.which("magick")), "ImageMagick required")
+    def test_case_insensitive_same_file_no_false_collision_and_strip_metadata_real(self):
+        conv = Converter()
+        src = self.dir_path / "IMG_1288.JPG"
+        subprocess.run(
+            ["magick", "-size", "64x64", "xc:red", "-set", "exif:ImageDescription", "Secret", str(src)],
+            check=True,
+            capture_output=True,
+        )
+        prompt = MagicMock(side_effect=AssertionError("Should not prompt collision on same file"))
+        success_map = {}
+        with patch("customs.file_process.FAILED_RUN_FILE", self.dir_path / "failed.json"):
+            outputs = process(
+                conv,
+                self.console,
+                prompt,
+                ["JPG"],
+                "JPG",
+                [src],
+                strip_metadata=True,
+                interactive=True,
+                use_cache=False,
+                success_map=success_map,
+            )
+        prompt.assert_not_called()
+        self.assertEqual(len(outputs), 1)
+        self.assertEqual(success_map, {})
+        self.assertEqual([p.name for p in self.dir_path.iterdir()], ["IMG_1288.JPG"])
+        exif = subprocess.run(
+            ["magick", "identify", "-format", "%[exif:ImageDescription]", str(src)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(exif.stdout.strip(), "")
+
+    @unittest.skipUnless(bool(shutil.which("magick")), "ImageMagick required")
+    def test_keep_all_saves_duplicate_outputs_without_deleting_on_cleanup(self):
+        conv = Converter()
+        src_dir = self.dir_path / "src"
+        dest_dir = self.dir_path / "dest"
+        src_dir.mkdir()
+        dest_dir.mkdir()
+
+        src1 = src_dir / "IMG_1288.JPG"
+        src2 = src_dir / "IMG_1289.JPG"
+        subprocess.run(["magick", "-size", "64x64", "xc:red", str(src1)], check=True, capture_output=True)
+        subprocess.run(["magick", "-size", "64x64", "xc:green", str(src2)], check=True, capture_output=True)
+
+        existing1 = dest_dir / "IMG_1288.jpg"
+        existing2 = dest_dir / "IMG_1289.jpg"
+        existing1.write_bytes(b"existing-1")
+        existing2.write_bytes(b"existing-2")
+
+        chars = ["K"]
+        with patch("customs.file_process.FAILED_RUN_FILE", self.dir_path / "failed.json"):
+            outputs = process(
+                conv,
+                self.console,
+                lambda _="": chars.pop(0),
+                ["JPG"],
+                "JPG",
+                [src1, src2],
+                output_dir=str(dest_dir),
+                interactive=True,
+                use_cache=False,
+            )
+
+        self.assertEqual(existing1.read_bytes(), b"existing-1")
+        self.assertEqual(existing2.read_bytes(), b"existing-2")
+        dup1 = dest_dir / "IMG_1288 (1).jpg"
+        dup2 = dest_dir / "IMG_1289 (1).jpg"
+        self.assertTrue(dup1.exists())
+        self.assertTrue(dup2.exists())
+        self.assertGreater(dup1.stat().st_size, 0)
+        self.assertGreater(dup2.stat().st_size, 0)
+        self.assertEqual(len(outputs), 2)
+        self.assertEqual(sorted(p.name for p in src_dir.iterdir()), ["IMG_1288.JPG", "IMG_1289.JPG"])
+
+    @unittest.skipUnless(bool(shutil.which("magick")), "ImageMagick required")
+    def test_keep_both_same_folder_different_source_ext_saves_file_real(self):
+        conv = Converter()
+        existing = self.dir_path / "IMG_1300.jpg"
+        existing.write_bytes(b"existing-jpg")
+        src_png = self.dir_path / "IMG_1300.PNG"
+        subprocess.run(["magick", "-size", "48x48", "xc:blue", str(src_png)], check=True, capture_output=True)
+
+        chars = ["k"]
+        with patch("customs.file_process.FAILED_RUN_FILE", self.dir_path / "failed.json"):
+            outputs = process(
+                conv,
+                self.console,
+                lambda _="": chars.pop(0),
+                ["PNG"],
+                "JPG",
+                [src_png],
+                interactive=True,
+                use_cache=False,
+            )
+
+        self.assertEqual(existing.read_bytes(), b"existing-jpg")
+        dup = self.dir_path / "IMG_1300 (1).jpg"
+        self.assertTrue(dup.exists())
+        self.assertGreater(dup.stat().st_size, 0)
+        self.assertEqual(outputs, [dup])
 
 
 if __name__ == "__main__":
